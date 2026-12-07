@@ -72,7 +72,7 @@ test("a project install for every harness leaves the home directory alone; unins
 });
 
 test("an unknown command or option exits 2 with the help", () => {
-  for (const command of ["doctor", "status"]) {
+  for (const command of ["status"]) {
     const refused = run(command);
     assert.equal(refused.status, 2);
     assert.match(refused.stderr, new RegExp(`^Unknown command ${command}\\.\\n\\nc64-re-tools:`));

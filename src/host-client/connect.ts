@@ -43,7 +43,7 @@ function unreachable(): WireFailure {
   return new WireFailure(
     "machine-unavailable",
     withStopAndAsk(
-      `The c64-re-tools host runtime is not running or cannot be reached. Start it on the host (npx -y --package=${PACKAGE.name}@${PACKAGE.tag} c64-re-tools-host) and try again.`,
+      `The c64-re-tools host runtime is not running or cannot be reached. Start it on the host (npx -y --package=${PACKAGE.name}@${PACKAGE.tag} c64-re-tools-host) and try again. With C64RT_HOST set, check that the service runs and that the address, the port and the firewall let the connection through.`,
     ),
   );
 }
@@ -88,6 +88,8 @@ export class HostConnection {
   #pingTimer: NodeJS.Timeout | undefined;
   #silenceTimer: NodeJS.Timeout | undefined;
   #heartbeat = false;
+  /** The VICE of the host, when the host tells it in ready. */
+  vice: { version: string; revision?: number } | undefined;
 
   private constructor(socket: Socket) {
     this.#socket = socket;
@@ -157,6 +159,8 @@ export class HostConnection {
     const release = options.release ?? PACKAGE.version;
     const hello: Hello = { type: "hello", protocol: HOST_PROTOCOL_ID, version: HOST_PROTOCOL_VERSION, release, role: options.role };
     if (options.videoStandard !== undefined) hello.videoStandard = options.videoStandard;
+    const token = (options.env ?? process.env).C64RT_HOST_TOKEN;
+    if (token !== undefined && token !== "") hello.token = token;
 
     const stop = () => void connection.close();
     signal?.addEventListener("abort", stop, { once: true });
@@ -188,6 +192,7 @@ export class HostConnection {
     }
     if (!(answer instanceof Error) && answer.type === "ready") {
       trace().event("host.ready", { role: options.role, ms: elapsedMs(started) });
+      connection.vice = answer.vice;
       connection.#startHeartbeat();
       return connection;
     }
