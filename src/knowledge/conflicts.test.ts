@@ -13,9 +13,9 @@ import { Refusal } from "../errors.ts";
 import { conflicts, type Conflict } from "./conflicts.ts";
 import { openForRead, openForWrite, textPath, transaction, withWrite } from "./database.ts";
 import { importFindings } from "./import.ts";
-import { listRegions, operandAt, referencesFrom, symbolAt } from "./read.ts";
+import { listArtifacts, listClaims, listComparisons, listRegions, operandAt, referencesFrom, symbolAt } from "./read.ts";
 import { currentStartScreen, listMacros, listMacroUses, listPatches, listSwitches } from "./read.ts";
-import { addReference, Change, classifyRegion, mergeConflicts, renameSymbol, setComment, setMacro, setMacroUse, setModule, setOperand, setPatch, setRelease, setStartScreen, setSwitch, unclassifyRegion, type OperandImage, type WriteContext } from "./write.ts";
+import { addReference, Change, classifyRegion, mergeConflicts, renameSymbol, setArtifact, setClaim, setComparison, setComment, setMacro, setMacroUse, setModule, setOperand, setPatch, setRelease, setStartScreen, setSwitch, unclassifyRegion, type OperandImage, type WriteContext } from "./write.ts";
 
 const roots: string[] = [];
 after(() => {
@@ -234,4 +234,34 @@ test("two start screens are a conflict, and merge keeps the newest", () => {
   withWrite((db) => mergeConflicts(db, llm, platform), root);
   assert.deepEqual(read(root, conflicts), []);
   assert.equal(read(root, (db) => currentStartScreen(db)?.background), 2);
+});
+
+test("two artifacts, comparisons or claims with one name are conflicts, merge keeps the newer, and the classification stays as written", () => {
+  const sha = "a".repeat(64);
+  const root = computers(
+    (base) =>
+      withWrite((db) => {
+        setArtifact(db, llm, { name: "DISK", file: "d.d64", sha256: sha, type: "cracked-release" });
+        setComparison(db, llm, { name: "CMP", operation: "compare-prg", inputs: ["DISK"], ranges: ["$0800-$0fff"], outcome: "PASS" });
+      }, base),
+    (a) =>
+      withWrite((db) => {
+        setArtifact(db, llm, { name: "DISK", file: "d.d64", sha256: sha, type: "cracked-release", authenticity: "unverified" });
+        setComparison(db, llm, { name: "CMP", operation: "compare-prg", inputs: ["DISK"], ranges: ["$0800-$0fff"], outcome: "FAIL" });
+        setClaim(db, llm, { name: "SAME", statement: "Equal.", scope: "$0800-$0fff", classification: "inferred", support: ["CMP"] });
+      }, a),
+    (b) =>
+      withWrite((db) => {
+        setArtifact(db, llm, { name: "DISK", file: "d.d64", sha256: sha, type: "cracked-release", authenticity: "authenticated" });
+        setComparison(db, llm, { name: "CMP", operation: "compare-prg", inputs: ["DISK"], ranges: ["$0800-$0fff"], outcome: "INCONCLUSIVE" });
+        setClaim(db, llm, { name: "SAME", statement: "Equal.", scope: "$0800-$0fff", classification: "observed", support: ["CMP"] });
+      }, b),
+  );
+  assert.deepEqual(rules(read(root, conflicts)).sort(), ["artifact", "claim", "comparison"]);
+  assert.throws(() => withWrite((db) => setClaim(db, llm, { name: "OTHER", statement: "x", scope: "all", classification: "unknown" }), root), isConflict);
+  withWrite((db) => mergeConflicts(db, llm, platform), root);
+  assert.deepEqual(read(root, conflicts), []);
+  assert.equal(read(root, (db) => listArtifacts(db, "c64").length), 1);
+  assert.equal(read(root, (db) => listComparisons(db, "c64")[0]!.outcome), "INCONCLUSIVE", "the newer write is kept");
+  assert.equal(read(root, (db) => listClaims(db, "c64")[0]!.classification), "observed", "merge keeps one written class and raises none");
 });

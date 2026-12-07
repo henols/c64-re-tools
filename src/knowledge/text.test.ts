@@ -10,7 +10,7 @@ import { openForWrite, textPath } from "./database.ts";
 import { ensureSchema } from "./schema.ts";
 import { loadText, newRevisionId, REVISION_ID, REVISIONS_FILE, revisionsText, TABLES, tableText } from "./text.ts";
 import { importFindings } from "./import.ts";
-import { applyBatch, renameSymbol, setRelease, setStartScreen, setSwitch, unclassifyRegion } from "./write.ts";
+import { applyBatch, renameSymbol, setArtifact, setClaim, setComparison, setRelease, setStartScreen, setSwitch, unclassifyRegion } from "./write.ts";
 import { addCoverage, setImage } from "./program.ts";
 import { COVERAGE } from "../c64.ts";
 
@@ -57,6 +57,9 @@ function fullProject(): { folder: string; db: DatabaseSync } {
     { op: "module", start: 0x8000, file: "main_loop.asm", title: "Main loop" },
   ]);
   setRelease(db, { origin: "user" }, { label: "FIRESTAR", base: true, file: "releases/firestar.prg", sha256: "b".repeat(64), comment: "The first release." });
+  setArtifact(db, { origin: "user" }, { name: "DISK_A", file: "captures/a.d64", sha256: "c".repeat(64), type: "cracked-release", lineage: "Shared with DISK_B." });
+  setComparison(db, { origin: "user" }, { name: "CMP_A_B", operation: "compare-prg", inputs: ["DISK_A"], ranges: ["$0800-$0fff"], outcome: "PASS", file: "evidence/cmp.json", sha256: "d".repeat(64) });
+  setClaim(db, { origin: "llm" }, { name: "SAME_LOAD", statement: "The load area is equal.", scope: "$0800-$0fff of DISK_A", classification: "observed", support: ["CMP_A_B"] });
   setRelease(db, { origin: "user" }, { label: "CRACKED", rows: new Map([[0x8079, "a900"]]) });
   setSwitch(db, { origin: "user", image }, { name: "CRACK", kind: "crack", comment: "The crack skips the check." });
   applyBatch(db, { origin: "user", image }, [

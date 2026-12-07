@@ -73,6 +73,16 @@ export const RELEASE_DEFINE = "RELEASE_";
  * a cracker are off by default; a fix is on by default; a change has the
  * default that the writer gives.
  */
+export const ARTIFACT_TYPES = ["commercial-disk", "commercial-tape", "cracked-release", "snapshot", "prg", "other"] as const;
+export type ArtifactType = (typeof ARTIFACT_TYPES)[number];
+export const AUTHENTICITY = ["authenticated", "unverified", "unknown"] as const;
+export type Authenticity = (typeof AUTHENTICITY)[number];
+export const COMPARISON_OUTCOMES = ["PASS", "FAIL", "INCONCLUSIVE"] as const;
+export type ComparisonOutcome = (typeof COMPARISON_OUTCOMES)[number];
+export const CLAIM_CLASSES = ["observed", "derived", "inferred", "unknown"] as const;
+export type ClaimClass = (typeof CLAIM_CLASSES)[number];
+export const CLAIM_ASSERTS = ["authentication", "byte-identity", "none"] as const;
+export type ClaimAsserts = (typeof CLAIM_ASSERTS)[number];
 export const SWITCH_KINDS = ["protection", "trainer", "cheat", "crack", "fix", "change"] as const;
 export type SwitchKind = (typeof SWITCH_KINDS)[number];
 /** The kinds that are always off by default: the default build is the clean program. */
@@ -322,6 +332,54 @@ function createSchema(db: DatabaseSync): void {
         valid_to_revision   TEXT REFERENCES revisions (id)
       );
       CREATE INDEX releases_label ON releases (space, label);
+      CREATE TABLE artifacts (
+        id                  TEXT PRIMARY KEY,
+        space               TEXT NOT NULL DEFAULT 'c64' CHECK (${SPACE_CHECK}),
+        name                TEXT NOT NULL CHECK (length(name) > 0),
+        file                TEXT NOT NULL CHECK (length(file) > 0),
+        sha256              TEXT NOT NULL CHECK (length(sha256) = 64),
+        type                TEXT NOT NULL CHECK (type IN (${list(ARTIFACT_TYPES)})),
+        authenticity        TEXT NOT NULL CHECK (authenticity IN (${list(AUTHENTICITY)})),
+        stage               TEXT CHECK (stage IS NULL OR length(stage) > 0),
+        lineage             TEXT CHECK (lineage IS NULL OR length(lineage) > 0),
+        gaps                TEXT CHECK (gaps IS NULL OR length(gaps) > 0),
+        comment             TEXT CHECK (comment IS NULL OR length(comment) > 0),
+        origin              TEXT NOT NULL CHECK (origin IN ('user', 'llm')),
+        valid_from_revision TEXT NOT NULL REFERENCES revisions (id),
+        valid_to_revision   TEXT REFERENCES revisions (id)
+      );
+      CREATE INDEX artifacts_name ON artifacts (space, name);
+      CREATE TABLE comparisons (
+        id                  TEXT PRIMARY KEY,
+        space               TEXT NOT NULL DEFAULT 'c64' CHECK (${SPACE_CHECK}),
+        name                TEXT NOT NULL CHECK (length(name) > 0),
+        operation           TEXT NOT NULL CHECK (length(operation) > 0),
+        inputs              TEXT NOT NULL,
+        ranges              TEXT NOT NULL,
+        outcome             TEXT NOT NULL CHECK (outcome IN (${list(COMPARISON_OUTCOMES)})),
+        file                TEXT CHECK (file IS NULL OR length(file) > 0),
+        sha256              TEXT CHECK (sha256 IS NULL OR length(sha256) = 64),
+        comment             TEXT CHECK (comment IS NULL OR length(comment) > 0),
+        origin              TEXT NOT NULL CHECK (origin IN ('user', 'llm')),
+        valid_from_revision TEXT NOT NULL REFERENCES revisions (id),
+        valid_to_revision   TEXT REFERENCES revisions (id)
+      );
+      CREATE INDEX comparisons_name ON comparisons (space, name);
+      CREATE TABLE claims (
+        id                  TEXT PRIMARY KEY,
+        space               TEXT NOT NULL DEFAULT 'c64' CHECK (${SPACE_CHECK}),
+        name                TEXT NOT NULL CHECK (length(name) > 0),
+        statement           TEXT NOT NULL CHECK (length(statement) > 0),
+        scope               TEXT NOT NULL CHECK (length(scope) > 0),
+        classification      TEXT NOT NULL CHECK (classification IN (${list(CLAIM_CLASSES)})),
+        asserts             TEXT NOT NULL CHECK (asserts IN (${list(CLAIM_ASSERTS)})),
+        support             TEXT NOT NULL,
+        limitations         TEXT CHECK (limitations IS NULL OR length(limitations) > 0),
+        origin              TEXT NOT NULL CHECK (origin IN ('user', 'llm')),
+        valid_from_revision TEXT NOT NULL REFERENCES revisions (id),
+        valid_to_revision   TEXT REFERENCES revisions (id)
+      );
+      CREATE INDEX claims_name ON claims (space, name);
       CREATE TABLE macros (
         id                  TEXT PRIMARY KEY,
         space               TEXT NOT NULL DEFAULT 'c64' CHECK (${SPACE_CHECK}),
@@ -430,6 +488,9 @@ function createSchema(db: DatabaseSync): void {
       CREATE VIEW current_patches AS SELECT * FROM patches WHERE valid_to_revision IS NULL;
       CREATE VIEW current_switches AS SELECT * FROM switches WHERE valid_to_revision IS NULL;
       CREATE VIEW current_releases AS SELECT * FROM releases WHERE valid_to_revision IS NULL;
+      CREATE VIEW current_artifacts AS SELECT * FROM artifacts WHERE valid_to_revision IS NULL;
+      CREATE VIEW current_comparisons AS SELECT * FROM comparisons WHERE valid_to_revision IS NULL;
+      CREATE VIEW current_claims AS SELECT * FROM claims WHERE valid_to_revision IS NULL;
       CREATE VIEW current_macros AS SELECT * FROM macros WHERE valid_to_revision IS NULL;
       CREATE VIEW current_macro_uses AS SELECT * FROM macro_uses WHERE valid_to_revision IS NULL;
       CREATE VIEW current_start_screens AS SELECT * FROM start_screens WHERE valid_to_revision IS NULL;
@@ -437,7 +498,7 @@ function createSchema(db: DatabaseSync): void {
 }
 
 /** The version of the index this build makes. An index with another version is emptied and made again. */
-export const INDEX_VERSION = 16;
+export const INDEX_VERSION = 17;
 
 function indexVersion(db: DatabaseSync): number | undefined {
   const hasMeta = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'").get();

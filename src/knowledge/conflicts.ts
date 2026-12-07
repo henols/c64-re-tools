@@ -33,6 +33,9 @@ export const CONFLICT_RULES = {
   release: "two releases with one label",
   "release-base": "two base releases",
   "start-screen": "two start screens",
+  artifact: "two artifacts with one name",
+  comparison: "two comparisons with one name",
+  claim: "two claims with one name",
   macro: "two macros with one name",
   "macro-use": "macro uses that overlap",
 } as const;
@@ -83,6 +86,9 @@ const RULES: readonly TableRule[] = [
   { rule: "release", fact: FACTS.releases, key: ["label"] },
   { rule: "release-base", fact: FACTS.releases, key: ["base"], where: "base = 1" },
   { rule: "start-screen", fact: FACTS.start_screens, key: [] },
+  { rule: "artifact", fact: FACTS.artifacts, key: ["name"] },
+  { rule: "comparison", fact: FACTS.comparisons, key: ["name"] },
+  { rule: "claim", fact: FACTS.claims, key: ["name"] },
   { rule: "macro", fact: FACTS.macros, key: ["name"] },
   { rule: "macro-use", fact: FACTS.macro_uses, key: "overlap" },
 ];

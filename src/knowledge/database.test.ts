@@ -7,7 +7,7 @@ import { after, test } from "node:test";
 
 import { Refusal } from "../errors.ts";
 import { indexPath, openForRead, openForWrite, textPath, transaction, withTrial, withWrite } from "./database.ts";
-import { currentRevision, symbolAt } from "./read.ts";
+import { currentRevision, listArtifacts, symbolAt } from "./read.ts";
 import { ensureSchema, INDEX_VERSION } from "./schema.ts";
 import { REVISION_ID } from "./text.ts";
 import { removeSymbol, renameSymbol } from "./write.ts";
@@ -252,4 +252,21 @@ test("a knowledge folder without files reads as no knowledge", () => {
   const db = openForRead(root)!;
   assert.equal(currentRevision(db), "0");
   db.close();
+});
+
+test("a project without provenance files opens, and an index of version 16 is made again with the provenance tables", () => {
+  const root = project();
+  withWrite((db) => renameSymbol(db, { origin: "llm" }, { address: 0x2100, name: "main" }), root);
+  assert.equal(existsSync(join(textPath(root), "artifacts.jsonl")), false, "no provenance, no file");
+  const raw = new DatabaseSync(indexPath(root));
+  raw.exec("DROP VIEW current_artifacts; DROP VIEW current_comparisons; DROP VIEW current_claims; DROP TABLE artifacts; DROP TABLE comparisons; DROP TABLE claims");
+  raw.prepare("UPDATE meta SET value = '16' WHERE key = 'index_version'").run();
+  raw.close();
+  const db = openForRead(root)!;
+  try {
+    assert.equal(symbolAt(db, 0x2100)?.name, "main");
+    assert.deepEqual(listArtifacts(db, "c64"), []);
+  } finally {
+    db.close();
+  }
 });

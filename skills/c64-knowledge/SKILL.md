@@ -39,6 +39,10 @@ Commit the folder `.c64-re-tools/knowledge/` of the project with git.
 | Record the verdict of one comment of a check | `verdict 4711 '$2100' wrong --class callers --why 'JSR at $1f00 calls it too' --text 'Moves the player.'` |
 | Write all knowledge to one file | `export --out .c64-re-tools/local/knowledge.json` |
 | Find what the knowledge holds of the program | `program` |
+| Record a source artifact | `artifact CRACK_A --file captures/a.prg --type cracked-release` |
+| Record a comparison with its ranges | `comparison CMP_A_B --operation compare-prg --inputs CRACK_A,CRACK_B --ranges '$0800-$0fff' --outcome PASS` |
+| Record a claim with its support | `claim SHARED --statement 'Shared lineage.' --scope '$0800-$0fff' --class inferred --support CMP_A_B` |
+| Check the claims against the evidence | `audit` |
 | Put a captured program into the knowledge | `image .c64-re-tools/local/capture/releases/game/image.json` |
 | Put a PRG into the knowledge | `image releases/game.prg` |
 | Add the coverage of runs | `coverage .c64-re-tools/local/runs/rooms/room0.bin` |
@@ -54,6 +58,10 @@ Commit the folder `.c64-re-tools/knowledge/` of the project with git.
 | Write the operand of an instruction as an expression | `operand '$8079' --lo irq_handler` |
 | Record a release of the program | `release FIRESTAR --file releases/game.prg --base` |
 | Get the files of the releases and their SHA-256 | `releases` |
+| Record a source artifact | `artifact CRACK_A --file captures/a.prg --type cracked-release` |
+| Record a comparison with its ranges | `comparison CMP_A_B --operation compare-prg --inputs CRACK_A,CRACK_B --ranges '$0800-$0fff' --outcome PASS` |
+| Record a claim with its support | `claim SHARED --statement 'Shared lineage.' --scope '$0800-$0fff' --class inferred --support CMP_A_B` |
+| Check the claims against the evidence | `audit` |
 | Write a switch | `switch PROTECTION --kind protection --releases FIRESTAR` |
 | Write the code of a switch for a range | `patch '$100e-$1010' PROTECTION --code-file no-check.asm` |
 | Record the patch from the bytes of a release | `patch '$100e-$1010' FIX_LIVES --from-release V2` |
@@ -125,7 +133,7 @@ Each flag applies only to the commands in the table. On another command, the scr
 | `--why <text>` | `verdict` | With `wrong`: the evidence, with the addresses and the instructions. With `unsure`: the run that can show the claim. With `correct`: the evidence. It is optional. |
 | `--text <text>` | `verdict` | With `wrong`: the correct comment. |
 | `--name <name>` | `verdict` | With `wrong`: the correct name at the address. |
-| `--max-listed <n>` | `search`, `symbols`, `regions`, `comments`, `references`, `suppressions`, `modules`, `operands`, `patches`, `switches`, `releases`, `macros`, `uses`, `spaces`, `history`, `revisions`, `revision`, `listing`, `coverage`, `join`, `checks` | The most items in each list of the body. The default is 50. The counts are always complete. |
+| `--max-listed <n>` | `search`, `symbols`, `regions`, `comments`, `references`, `suppressions`, `modules`, `operands`, `patches`, `switches`, `releases`, `artifacts`, `comparisons`, `claims`, `macros`, `uses`, `spaces`, `history`, `revisions`, `revision`, `listing`, `coverage`, `join`, `checks` | The most items in each list of the body. The default is 50. The counts are always complete. |
 | `--kind <kind>` | `symbols`, `rename` | The symbol kind: `label`, `routine`, `variable`, `data` or `vector`. A read gives all kinds by default. A new symbol without `--kind` is a `label`. A `rename` without `--kind` keeps the kind of the symbol. |
 | `--kind <kind>` | `references` | Only references of this kind: `call`, `jump`, `read`, `write`, `reference` or `pointer`. |
 | `--kind <kind>` | `switch` | Necessary. The switch kind: `protection`, `trainer`, `cheat`, `crack`, `fix` or `change`. |
@@ -169,6 +177,25 @@ Each flag applies only to the commands in the table. On another command, the scr
 | `--screen <address>` | `start-screen` | The address of the screen memory: 1000 bytes. Necessary without `--capture` and `--stage`. |
 | `--bitmap <address>` | `start-screen` | The address of the bitmap: 8000 bytes. `hires` and `multicolour` need it. |
 | `--charset <address>` | `start-screen` | The address of the charset: 2048 bytes. `text` needs it. |
+| `--file <file>` | `artifact` | Necessary. The project file of the artifact. The script records its SHA-256. |
+| `--type <type>` | `artifact` | Necessary. One of `commercial-disk`, `commercial-tape`, `cracked-release`, `snapshot`, `prg` and `other`. |
+| `--authenticity <value>` | `artifact` | `authenticated`, `unverified` or `unknown`. The default is `unknown`. |
+| `--stage <text>` | `artifact` | The capture stage of the artifact. |
+| `--lineage <A,B>` | `artifact` | The names of the artifacts that this artifact comes from, as a comma list. |
+| `--gaps <text>` | `artifact` | What is not known about the lineage. |
+| `--comment <text>` | `artifact` | A comment for the artifact. |
+| `--operation <text>` | `comparison` | Necessary. The operation that made the comparison, for example `compare-prg`. |
+| `--inputs <A,B>` | `comparison` | Necessary. The names of the artifacts that the comparison used, as a comma list. |
+| `--ranges <list>` | `comparison` | Necessary. The exact ranges that the comparison covered, for example `$0800-$0fff`. |
+| `--outcome <value>` | `comparison` | Necessary. `PASS`, `FAIL` or `INCONCLUSIVE`. |
+| `--file <file>` | `comparison` | The project file with the result. The script records its SHA-256. |
+| `--comment <text>` | `comparison` | A comment for the comparison. |
+| `--statement <text>` | `claim` | Necessary. The claim. |
+| `--scope <text>` | `claim` | Necessary. What the claim covers. Give ranges as `$0800-$0fff`. |
+| `--class <class>` | `claim` | Necessary. `observed`, `derived`, `inferred` or `unknown`. |
+| `--asserts <kind>` | `claim` | `authentication`, `byte-identity` or `none`. The default is `none`. |
+| `--support <names>` | `claim` | The names of the artifacts and comparisons that support the claim, as a comma list. |
+| `--limitations <text>` | `claim` | What the claim does not show. |
 | `--colours <address>` | `start-screen` | The address of the 1000 bytes that the loader copies to the colour RAM. |
 | `--colour <0-15>` | `start-screen` | One colour for all of the colour RAM, in place of `--colours`. |
 | `--border <0-15>` | `start-screen` | The border colour. Necessary without `--capture` and `--stage`. |
@@ -282,6 +309,22 @@ When a git merge left conflicts in the knowledge, each read body also has `confl
 - The file has all current knowledge of the space in the range, with the analyzer names, the source knowledge and the start screen.
 
 ---
+
+### `artifacts`
+
+- Lists the artifacts.
+
+### `comparisons`
+
+- Lists the comparisons.
+
+### `claims`
+
+- Lists the claims.
+
+### `audit`
+
+- Checks each claim against the recorded artifacts and comparisons. A finding makes the command fail. It does not decide if a historical conclusion is true.
 
 ## Read the history
 
@@ -405,6 +448,31 @@ An operand expression tells the generated source how to write the operand of one
 
 - `body.release` gives the release, with its `define`, `file` and `sha256`. `body.bytes` gives the number of bytes of the release.
 - See "Releases" of `<skill>/references/source-knowledge.md`.
+
+### `artifact <name>`
+
+- Records a source artifact: the project file, its SHA-256, its type and its authenticity. The authenticity is `unknown` unless you give another value.
+- See `<skill>/references/provenance.md`.
+
+### `unartifact <name>`
+
+- Removes an artifact. The knowledge refuses it while a comparison or a claim names the artifact.
+
+### `comparison <name>`
+
+- Records a comparison: the input artifacts, the exact ranges, the operation and the outcome.
+
+### `uncomparison <name>`
+
+- Removes a comparison. The knowledge refuses it while a claim names the comparison.
+
+### `claim <name>`
+
+- Records a claim with its scope, its class and its support. An `observed` or `derived` claim names its support.
+
+### `unclaim <name>`
+
+- Removes a claim.
 
 ### `unrelease <label>`
 
@@ -572,6 +640,7 @@ Each command prints one JSON envelope on one line on stdout. Notes go to stderr.
 ## Reference
 
 - `<skill>/references/source-knowledge.md`: the rules of the releases, the switches, the patches, the macros and the macro uses.
+- `<skill>/references/provenance.md`: the artifacts, the comparisons, the claims and the audit.
 - `<skill>/references/start-screen.md`: how to record the start screen from a capture of the program or of a stage. It also gives the flags that correct a capture, and the rules of the VIC-II.
 - `<skill>/references/batches.md`: the writes of a batch for `apply`, and the batches of parallel agents for `join`.
 - `<skill>/references/coverage.md`: the coverage maps and their paths, the access at an address, and the reads that the program does not do.
