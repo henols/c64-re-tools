@@ -60,7 +60,7 @@ test("an authenticated original supports the stronger claim", () => {
   const root = bruceLee();
   writeFileSync(join(root, "original.prg"), Buffer.from([0x00, 0x08, 1, 2, 3, 4]));
   assert.equal(knowledge(root, "artifact", "ORIGINAL", "--file", "original.prg", "--type", "commercial-disk", "--authenticity", "authenticated").status, 0);
-  const claim = ["claim", "IS_ORIGINAL", "--statement", "ORIGINAL is the commercial original.", "--scope", "ORIGINAL", "--class", "observed", "--asserts", "authentication", "--support", "ORIGINAL"];
+  const claim = ["claim", "IS_ORIGINAL", "--statement", "ORIGINAL is the commercial original.", "--scope", "ORIGINAL", "--class", "derived", "--asserts", "authentication", "--support", "ORIGINAL"];
   assert.equal(knowledge(root, ...claim).status, 0);
   assert.equal(knowledge(root, "audit").status, 0);
 });
@@ -98,4 +98,29 @@ test("an artifact that a comparison names cannot be removed", () => {
   assert.equal(knowledge(root, "unartifact", "CRACK_A").status, 2);
   assert.equal(knowledge(root, "uncomparison", "CMP_A_B").status, 0);
   assert.equal(knowledge(root, "unartifact", "CRACK_A").status, 0);
+});
+
+test("an observed claim with no passing comparison is a class upgrade", () => {
+  const root = bruceLee();
+  const claim = ["claim", "BOLD", "--statement", "CRACK_A was observed.", "--scope", "CRACK_A", "--class", "observed", "--support", "CRACK_A"];
+  assert.equal(knowledge(root, ...claim).status, 0);
+  assert.match(refusal(knowledge(root, "audit")), /class-upgrade: claim BOLD/);
+});
+
+test("compare --record stores the outcome of the run", () => {
+  const root = bruceLee();
+  const provenance = resolve(import.meta.dirname, "../../skills/c64-provenance/scripts/provenance.ts");
+  const run = (...args: string[]) => {
+    const result = spawnSync(process.execPath, [...process.execArgv, provenance, ...args], { cwd: root, encoding: "utf8" });
+    assert.equal(result.stderr, "", result.stderr);
+    return result;
+  };
+  const same = run("compare", "CRACK_A", "CRACK_B", "--record", "RUN_SAME");
+  assert.equal(same.status, 0, same.stdout);
+  assert.match(same.stdout, /"outcome": ?"PASS"/);
+  writeFileSync(join(root, "crack_b.prg"), Buffer.from([0x00, 0x08, 1, 2, 3, 9]));
+  assert.notEqual(run("compare", "CRACK_A", "CRACK_B", "--record", "RUN_BAD").status, 0, "a changed file is refused");
+  assert.notEqual(run("compare", "crack_a.prg", "crack_b.prg", "--record", "RUN_FILES").status, 0, "only artifact names are accepted");
+  const listed = (knowledge(root, "comparisons").json.comparisons as { listed: Array<{ name: string }> }).listed.map((row) => row.name);
+  assert.ok(listed.includes("RUN_SAME") && !listed.includes("RUN_BAD"));
 });

@@ -89,6 +89,7 @@ Each flag applies only to the commands in the table. On another command, the scr
 | `--min-block <n>` | `compare` | With `--align`: the minimum number of bytes in a block, from 8. The default is 16. |
 | `--frames <n>` | `compare` | Run each release for `n` frames, and give each listed difference its runtime evidence. The default is no run. |
 | `--steps <file>` | `compare` | With `--frames`: run the action steps of this file before the frames. The default is no steps. |
+| `--record <name>` | `compare` | Write the run as a comparison of this name to the project knowledge. Give the names of recorded artifacts as the releases. The script sets the outcome from the bytes: PASS, FAIL or INCONCLUSIVE. Do not use it with `--shift`, `--align` or `--frames`. Off by default. |
 | `--out <file>` | `separate`, `leftovers` | Write the fields of the body to this file, with all items of each list. The default is no file. |
 | `--apply` | `match` | Write the changes to the project knowledge as one revision of the LLM. Without it, `match` writes nothing. |
 | `--max-listed <n>` | `separate`, `leftovers`, `match` | List at most `n` items of each list. The default is 50. `count` always gives the full number. |
@@ -105,6 +106,8 @@ Each flag applies only to the commands in the table. On another command, the scr
 ### `compare <release>...`
 
 Compares the releases byte by byte at the addresses where all releases have bytes.
+
+With `--record <name>`, each release is the name of an artifact. The script checks the SHA-256 of each artifact file and refuses a changed file. Then it records the comparison with the compared ranges. A claim can name this comparison as its support.
 
 `body` holds:
 

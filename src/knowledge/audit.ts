@@ -18,7 +18,8 @@ export type AuditCode =
   | "stale-comparison"
   | "range-not-covered"
   | "inconclusive-or-failed-support"
-  | "authenticity-unsupported";
+  | "authenticity-unsupported"
+  | "class-upgrade";
 
 /** One thing that the audit refuses. `name` is the artifact, comparison or claim that has the problem. */
 export interface AuditFinding {
@@ -114,6 +115,8 @@ export function auditClaims(db: DatabaseSync | undefined, root: string, space: S
       if (staleArtifacts.has(artifact.name)) add("artifact-hash-mismatch", "claim", claim.name, `The artifact ${artifact.name} is missing or changed.`);
     }
     const passing = supporting.filter((comparison) => comparison.outcome === "PASS" && !staleComparisons.has(comparison.name));
+    if (claim.classification === "observed" && passing.length === 0) add("class-upgrade", "claim", claim.name, "The class observed needs a passing comparison that is not stale. Lower the class, or record the comparison.");
+    else if (claim.classification === "derived" && passing.length === 0 && supportingArtifacts.every((artifact) => staleArtifacts.has(artifact.name))) add("class-upgrade", "claim", claim.name, "The class derived needs support that is not missing or changed. Lower the class, or record the evidence again.");
     const wanted = parseRanges(claim.scope);
     if (wanted.length > 0 && (claim.classification === "observed" || claim.classification === "derived" || claim.asserts === "byte-identity")) {
       const gaps = uncovered(wanted, passing.flatMap((comparison) => parseRanges(comparison.ranges.join(" "))));

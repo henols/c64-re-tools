@@ -22,8 +22,9 @@ import { ViceSessionClient } from "#src/host-client/vice-session.ts";
 import { withRead, withWrite } from "#src/knowledge/database.ts";
 import { codeKnowledge, codeReach } from "#src/knowledge/code-reach.ts";
 import { operandImages, releaseImage, requireProgram } from "#src/knowledge/program.ts";
-import { applyBatch, type BatchOperation } from "#src/knowledge/write.ts";
+import { applyBatch, setComparison, type BatchOperation } from "#src/knowledge/write.ts";
 import {
+  artifactNamed,
   commentsAt,
   currentRevision,
   listComments,
@@ -48,6 +49,7 @@ import { sha256 } from "#src/knowledge/text.ts";
 import { platformAddresses } from "#src/platform.ts";
 import { decodeProgram, leftoverInput } from "#src/program-code.ts";
 import { projectRoot } from "#src/project.ts";
+import { readProjectFile } from "#src/host-client/transfer.ts";
 import { knowledgeAt, knowledgeNames } from "#src/knowledge/names.ts";
 import { listed, OPTIONS, reply, runScript, UsageError, type Call, type CommandSpec } from "#src/script.ts";
 import { align, compareReleases, identicalShare, shiftSuggestion, suggestShifts, type Release } from "./lib/compare.ts";
@@ -150,9 +152,33 @@ function readRelease(name: string, shift: number): LoadedRelease {
 /** Most blocks and ranges that a list of --align shows. */
 const MAX_ALIGNED = 64;
 
+/** With --record: the project files of the named artifacts, each with the SHA-256 that the knowledge recorded. */
+function recordedFiles(call: Call, names: readonly string[]): string[] {
+  const clash = call.strings("shift").length > 0 ? "shift" : call.flag("align") ? "align" : call.count("frames") !== undefined ? "frames" : undefined;
+  if (clash !== undefined) throw new UsageError(`--record does not work with --${clash}: a recorded comparison compares the bytes at their own addresses.`, { hint: `Remove --${clash}, or remove --record.` });
+  return names.map((name) => {
+    const artifact = withRead((db) => artifactNamed(db, name));
+    if (artifact === undefined) throw new UsageError(`--record needs recorded artifacts, and ${name} is none.`, { hint: "Record each release with the artifact command, and give the artifact names." });
+    if (sha256(readProjectFile(artifact.file).bytes) !== artifact.sha256) throw new Refusal("invalid-input", `The file ${artifact.file} of the artifact ${name} has other bytes than the recorded SHA-256. Record the artifact again, or restore the file.`);
+    return artifact.file;
+  });
+}
+
+const rangeText = (range: AddressRange) => `$${range.start.toString(16).padStart(4, "0")}-$${range.end.toString(16).padStart(4, "0")}`;
+
+/** Records the run as a comparison: PASS when the common bytes are equal, FAIL when one differs. The knowledge gets the result of the run, not a value that the caller chose. */
+function recordComparison(name: string, inputs: readonly string[], comparison: ReturnType<typeof compareReleases>, reason: string | undefined) {
+  if (comparison.common.length === 0) throw new Refusal("invalid-input", "The releases have no common addresses, so there is nothing to record.");
+  const outcome = comparison.differingBytes > 0 ? "FAIL" : comparison.identicalBytes === 0 ? "INCONCLUSIVE" : "PASS";
+  const result = withWrite((db) => setComparison(db, { origin: "llm", ...(reason === undefined ? {} : { description: reason }) }, { space: DEFAULT_SPACE, name, operation: "compare", inputs: [...inputs], ranges: comparison.common.map(rangeText), outcome }));
+  return { name, outcome, inputs, ranges: comparison.common.map(rangeText), revision: result.revision };
+}
+
 /** compare: the releases byte by byte, with --align a map of two releases in blocks, and with --frames the first access of each difference in each release. */
 async function compare(call: Call): Promise<unknown> {
-  const positionals = call.subjects;
+  const record = call.string("record");
+  const names = call.subjects;
+  const positionals = record === undefined ? names : recordedFiles(call, names);
   if (positionals.length < 2) throw new UsageError("compare needs two or more releases.", { hint: "Give two or more releases: the path of a PRG or image.json, the label of a release in the knowledge, or knowledge for the program in the knowledge." });
   const shifts = new Map<number, number>();
   for (const text of call.strings("shift")) {
@@ -269,8 +295,10 @@ async function compare(call: Call): Promise<unknown> {
     nextAction = call.next("compare", ...positionals, "--align", ...rangeArgs);
   }
   if (comparison.moreDifferences) hints.push("differences holds only the first differences. Give --range to compare a part of the releases.");
+  const recorded = record === undefined ? undefined : recordComparison(record, names, comparison, undefined);
   const body = {
     ...compared,
+    ...(recorded === undefined ? {} : { recorded }),
     differences: comparison.differences.map((difference, index) => ({
       start: formatC64Address(difference.start),
       end: formatC64Address(difference.end),
@@ -610,6 +638,7 @@ const COMMANDS: CommandSpec[] = [
       "min-block": { kind: "count", value: "<n>", min: 8, max: 0x10000, help: "with --align: the fewest bytes in a block (default 16)" },
       frames: { ...OPTIONS.frames, max: MAX_EXECUTION_COUNT, help: "run each release in its own emulator for n frames, and give each listed difference its first access and whether it changed" },
       steps: { ...OPTIONS.steps, help: "with --frames: action steps (JSON) to run before the frames" },
+      record: { kind: "text", value: "<name>", help: "record the run as a comparison of this name in the knowledge. Each release is the name of a recorded artifact. The outcome is PASS, FAIL or INCONCLUSIVE from the bytes; not with --shift, --align or --frames" },
     },
     run: compare,
   },
