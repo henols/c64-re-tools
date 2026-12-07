@@ -1,7 +1,7 @@
 name: VICE image
 
 # Builds the headless VICE service image and pushes it to
-# ghcr.io/<owner>/vice-host for linux/amd64 and linux/arm64.
+# ghcr.io/<owner>/vice-host for linux/amd64 only.
 #   push to main   sha-<short>, one immutable tag per commit
 #   release tag    vX.Y.Z or vX.Y.Z-rc.N, after the CI run of that commit on main passed
 #   pull request   builds and smoke-tests the image; pushes nothing
@@ -65,8 +65,6 @@ jobs:
         include:
           - platform: linux/amd64
             runner: ubuntu-latest
-          - platform: linux/arm64
-            runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     permissions:

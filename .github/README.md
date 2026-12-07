@@ -94,7 +94,7 @@ rebuild after a change.
 ### VICE service image
 
 CI publishes the Host Runtime with a headless VICE as a container image:
-`ghcr.io/henols/vice-host`, for linux/amd64 and linux/arm64.
+`ghcr.io/henols/vice-host`, for linux/amd64 only.
 
 | Tag | Meaning |
 | --- | --- |
