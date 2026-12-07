@@ -91,6 +91,28 @@ start it installs the newest toolkit of its channel into the project, with the
 tools of that version. It reads its options only when the container is built:
 rebuild after a change.
 
+### VICE service image
+
+CI publishes the Host Runtime with a headless VICE as a container image:
+`ghcr.io/henols/vice-host`, for linux/amd64 and linux/arm64.
+
+| Tag | Meaning |
+| --- | --- |
+| `sha-<short>` | One commit of main. It never changes. |
+| `vX.Y.Z`, `vX.Y.Z-rc.N` | A release. It never changes. |
+
+There is no `latest` tag. Pin the `sha-<short>` tag, or its digest, in your compose file.
+
+```
+docker run --rm ghcr.io/henols/vice-host:sha-1a2b3c4 --version
+# {"service":"0.0.0-sha-1a2b3c4","protocol":5,"vice":"3.10","viceRevision":46290}
+```
+
+- The image labels `se.henols.vice.service.version`, `se.henols.vice.protocol.version` and `se.henols.vice.revision` hold the same versions. VICE is SVN r45971 or later.
+- The health check opens a TCP connection to the host port and closes it. It sends no data and needs no token. `docker inspect` shows `healthy` when the host listens.
+- The container runs as uid 10001. It works with `--read-only --tmpfs /tmp`.
+- The host has no authentication and no session limit. Publish port 6464 on a private network only.
+
 ## Use it
 
 Start the agent in the project, for example `claude`, and ask for what you want:

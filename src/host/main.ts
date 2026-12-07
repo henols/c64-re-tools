@@ -4,9 +4,11 @@ import { constants } from "node:os";
 import { parseArgs } from "node:util";
 
 import { describeError } from "../errors.ts";
-import { DEFAULT_HOST_PORT } from "../protocol/messages.ts";
+import { DEFAULT_HOST_PORT, HOST_PROTOCOL_VERSION } from "../protocol/messages.ts";
 import { ProcessSupervisor } from "../native/processes.ts";
 import { startTrace, trace } from "../trace.ts";
+import { acceptsConnections } from "./health.ts";
+import { versionLine } from "./version.ts";
 import { ListenError, parsePort, startHostServer, stopSignal } from "./server.ts";
 import { viceFlaws, type ViceVersion } from "../native/discover.ts";
 import { inspect } from "./tools/c1541.ts";
@@ -19,6 +21,8 @@ const HELP = `c64-re-tools-host
 
 Usage:
   npx -y --package=${PACKAGE.name}@${PACKAGE.tag} c64-re-tools-host [--port <port>] [--log-console] [--log-dir <directory>]
+  c64-re-tools-host --version
+  c64-re-tools-host --healthcheck [--port <port>]
   c64-re-tools-host --help
 
 Runs the c64-re-tools Host Runtime in the foreground. It first starts VICE
@@ -35,6 +39,12 @@ Options:
                            of c1541 or petcat, to the console.
   --log-dir <directory>    Write the same events as JSON lines to a file in this
                            directory, with a copy of each VICE log.
+  --version                Start VICE once, print one JSON line with the service
+                           version, the protocol version and the VICE version
+                           with its SVN revision, and exit.
+  --healthcheck            Exit 0 if a host accepts a connection on 127.0.0.1
+                           at the port, else 1. It sends no data and needs no
+                           token; for a container health check.
   --help                   Show this help.
 
 The host always logs its start and stop, connections, failures, and each call
@@ -47,10 +57,10 @@ function log(line: string): void {
 }
 
 async function main(): Promise<number> {
-  let values: { help?: boolean; port?: string; "log-console"?: boolean; "log-dir"?: string };
+  let values: { help?: boolean; version?: boolean; healthcheck?: boolean; port?: string; "log-console"?: boolean; "log-dir"?: string };
   try {
     ({ values } = parseArgs({
-      options: { help: { type: "boolean" }, port: { type: "string" }, "log-console": { type: "boolean" }, "log-dir": { type: "string" } },
+      options: { help: { type: "boolean" }, version: { type: "boolean" }, healthcheck: { type: "boolean" }, port: { type: "string" }, "log-console": { type: "boolean" }, "log-dir": { type: "string" } },
       strict: true,
     }));
   } catch (error) {
@@ -60,6 +70,29 @@ async function main(): Promise<number> {
   if (values.help) {
     process.stdout.write(`${HELP}\n`);
     return 0;
+  }
+  if (values.healthcheck) {
+    const checkPort = values.port === undefined ? DEFAULT_HOST_PORT : parsePort(values.port);
+    if (checkPort === undefined) {
+      process.stderr.write("--port must be a number from 0 to 65535, written with digits only.\n");
+      return 2;
+    }
+    return (await acceptsConnections(checkPort)) ? 0 : 1;
+  }
+  if (values.version) {
+    const supervisor = new ProcessSupervisor();
+    supervisor.startWatchdog("host");
+    try {
+      findVice(process.env);
+      const vice = await checkViceStarts({ supervisor });
+      process.stdout.write(`${versionLine(PACKAGE.version, HOST_PROTOCOL_VERSION, vice)}\n`);
+      return 0;
+    } catch (error) {
+      process.stderr.write(`${(error as Error).message}\n`);
+      return 1;
+    } finally {
+      await supervisor.stopAll();
+    }
   }
   const logDir = values["log-dir"];
   if (logDir === "") {
