@@ -9,7 +9,7 @@ import { formatC64Address } from "../c64.ts";
 import { Refusal } from "../errors.ts";
 import { openForWrite, transaction } from "./database.ts";
 import { memoryRows, releaseImage, setImage } from "./program.ts";
-import { at, commentsAt, currentRevision, currentStartScreen, listMacroUses, listModules, listPatches, listSwitches, switchNamed, listSuppressions, listSymbols, macroNamed, moduleAt, operandAt, referencesFrom, referencesTo, regionsOverlapping, symbolAt } from "./read.ts";
+import { artifactNamed, claimNamed, comparisonNamed, listClaims, at, commentsAt, currentRevision, currentStartScreen, listMacroUses, listModules, listPatches, listSwitches, switchNamed, listSuppressions, listSymbols, macroNamed, moduleAt, operandAt, referencesFrom, referencesTo, regionsOverlapping, symbolAt } from "./read.ts";
 import { historyAt, historyOfMacro, historyOfSwitch, revision as revisionChanges } from "./history.ts";
 import {
   addReference,
@@ -35,6 +35,12 @@ import {
   setOperand,
   setPatch,
   setRelease,
+  setArtifact,
+  removeArtifact,
+  setComparison,
+  removeComparison,
+  setClaim,
+  removeClaim,
   setStartScreen,
   setSwitch,
   removeStartScreen,
@@ -883,4 +889,50 @@ test("patches of two switches can have the same range as alternatives; any other
   removePatch(db, llm, { start: 0x8079, switch: "FIX_V3" });
   const replaced = setPatch(db, context, { start: 0x8079, end: 0x807a, switch: "FIX_V2", code: "nop" });
   assert.deepEqual([replaced.current.end, replaced.current.comment], [0x807a, "Check 2."]);
+});
+
+test("artifacts, comparisons and claims are written, refused when wrong, kept when unchanged and removed in order", () => {
+  const db = fresh();
+  const sha = "b".repeat(64);
+  const artifact = setArtifact(db, llm, { name: "CRACK_A", file: "a.prg", sha256: sha, type: "cracked-release" });
+  assert.equal(artifact.current.authenticity, "unknown", "authenticity is unknown unless a write says more");
+  assert.equal(setArtifact(db, llm, { name: "CRACK_A", file: "a.prg", sha256: sha, type: "cracked-release" }).revision, null, "the same write changes nothing");
+  assert.throws(() => setArtifact(db, llm, { name: "bad name", file: "a.prg", sha256: sha, type: "prg" }), failsWith("invalid-input"));
+  assert.throws(() => setArtifact(db, llm, { name: "X", file: "a.prg", sha256: "abc", type: "prg" }), failsWith("invalid-input"));
+  assert.throws(() => setArtifact(db, llm, { name: "X", file: "a.prg", sha256: sha, type: "tape" as never }), failsWith("invalid-input"));
+  assert.throws(() => setComparison(db, llm, { name: "CMP", operation: "compare", inputs: ["NOPE"], ranges: ["$0800-$0fff"], outcome: "PASS" }), failsWith("not-found"));
+  assert.throws(() => setComparison(db, llm, { name: "CMP", operation: "compare", inputs: [], ranges: ["$0800-$0fff"], outcome: "PASS" }), failsWith("invalid-input"));
+  assert.throws(() => setComparison(db, llm, { name: "CMP", operation: "compare", inputs: ["CRACK_A"], ranges: ["$0fff-$0800"], outcome: "PASS" }), failsWith("invalid-input"));
+  assert.throws(() => setComparison(db, llm, { name: "CMP", operation: "compare", inputs: ["CRACK_A"], ranges: ["$0800-$0fff"], outcome: "MAYBE" as never }), failsWith("invalid-input"));
+  setComparison(db, llm, { name: "CMP", operation: "compare", inputs: ["CRACK_A"], ranges: ["$0800-$0fff"], outcome: "PASS" });
+  assert.equal(comparisonNamed(db, "CMP")?.outcome, "PASS");
+  assert.throws(() => setClaim(db, llm, { name: "C", statement: "s", scope: "all", classification: "observed" }), failsWith("invalid-input"), "observed needs support");
+  assert.throws(() => setClaim(db, llm, { name: "C", statement: "s", scope: "all", classification: "inferred", support: ["NOPE"] }), failsWith("not-found"));
+  const claim = setClaim(db, llm, { name: "C", statement: "s", scope: "all", classification: "inferred", support: ["CMP"] });
+  assert.equal(claim.current.asserts, "none");
+  assert.equal(setClaim(db, llm, { name: "C", statement: "s", scope: "all", classification: "inferred", support: ["CMP"] }).revision, null);
+  assert.equal(claimNamed(db, "C")?.classification, "inferred");
+  assert.throws(() => removeArtifact(db, llm, { name: "CRACK_A" }), failsWith("conflict"), "a comparison names it");
+  assert.throws(() => removeComparison(db, llm, { name: "CMP" }), failsWith("conflict"), "a claim names it");
+  assert.throws(() => removeClaim(db, llm, { name: "MISSING" }), failsWith("not-found"));
+  removeClaim(db, llm, { name: "C" });
+  removeComparison(db, llm, { name: "CMP" });
+  removeArtifact(db, llm, { name: "CRACK_A" });
+  assert.equal(artifactNamed(db, "CRACK_A"), undefined);
+  assert.deepEqual(listClaims(db, "c64"), []);
+});
+
+test("a revert restores artifacts and claims with the class that was written, and a release write changes no claim", () => {
+  const db = fresh();
+  const sha = "c".repeat(64);
+  setArtifact(db, llm, { name: "A", file: "a.prg", sha256: sha, type: "prg" });
+  setComparison(db, llm, { name: "CMP", operation: "compare", inputs: ["A"], ranges: ["$0800-$0fff"], outcome: "PASS" });
+  setClaim(db, llm, { name: "C", statement: "s", scope: "all", classification: "inferred", support: ["CMP"] });
+  const before = nth(db, 3);
+  setClaim(db, llm, { name: "C", statement: "s", scope: "all", classification: "observed", support: ["CMP"] });
+  setRelease(db, llm, { label: "FIRESTAR", base: true, file: "a.prg", sha256: sha });
+  assert.equal(claimNamed(db, "C")?.classification, "observed", "only a claim write sets the class");
+  revert(db, { origin: "user" }, { revision: before });
+  assert.equal(claimNamed(db, "C")?.classification, "inferred");
+  assert.equal(artifactNamed(db, "A")?.sha256, sha);
 });
