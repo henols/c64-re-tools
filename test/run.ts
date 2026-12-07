@@ -9,6 +9,6 @@ const root = join(import.meta.dirname, "..");
 const files = process.argv.length > 2 ? process.argv.slice(2) : ["src/**/*.test.ts", "test/**/*.test.ts"];
 const run = spawnSync(process.execPath, ["--test", ...files], {
   stdio: "inherit",
-  env: { NODE_COMPILE_CACHE: join(root, "node_modules", ".cache", "node-compile-cache"), ...process.env },
+  env: { C64RT_ALLOW_OLD_VICE: "1", NODE_COMPILE_CACHE: join(root, "node_modules", ".cache", "node-compile-cache"), ...process.env },
 });
 process.exit(run.status ?? 1);

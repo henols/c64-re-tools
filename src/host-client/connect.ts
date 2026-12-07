@@ -5,7 +5,7 @@ import { connect as connectTcp, type Socket } from "node:net";
 import { describeError } from "../errors.ts";
 import { encodeFrame, MessageReader } from "../protocol/framing.ts";
 import { elapsedMs, trace } from "../trace.ts";
-import { DEFAULT_HOST_PORT, HEARTBEAT_INTERVAL_MS, HEARTBEAT_TIMEOUT_MS, HOST_PROTOCOL_ID, HOST_PROTOCOL_VERSION, checkRelease, parseHostMessage, ProtocolError, WireFailure, withStopAndAsk, type Hello, type HostMessage, type Ping, type Request, type Role, type VideoStandard } from "../protocol/messages.ts";
+import { DEFAULT_HOST_PORT, HEARTBEAT_INTERVAL_MS, HEARTBEAT_TIMEOUT_MS, HOST_PROTOCOL_ID, HOST_PROTOCOL_VERSION, checkRelease, checkViceBuild, parseHostMessage, ProtocolError, WireFailure, withStopAndAsk, type Hello, type HostMessage, type Ping, type Request, type Role, type VideoStandard } from "../protocol/messages.ts";
 import { PACKAGE } from "../package.ts";
 
 export interface Endpoint {
@@ -157,6 +157,8 @@ export class HostConnection {
     const release = options.release ?? PACKAGE.version;
     const hello: Hello = { type: "hello", protocol: HOST_PROTOCOL_ID, version: HOST_PROTOCOL_VERSION, release, role: options.role };
     if (options.videoStandard !== undefined) hello.videoStandard = options.videoStandard;
+    const token = (options.env ?? process.env).C64RT_HOST_TOKEN;
+    if (token !== undefined && token !== "") hello.token = token;
 
     const stop = () => void connection.close();
     signal?.addEventListener("abort", stop, { once: true });
@@ -185,6 +187,12 @@ export class HostConnection {
       trace().event("host.handshake-failed", { role: options.role, ms: elapsedMs(started), ...mismatch });
       await connection.close();
       throw new WireFailure(mismatch.code, mismatch.message);
+    }
+    const oldVice = !(answer instanceof Error) && answer.type === "ready" ? checkViceBuild(answer.vice, options.env) : undefined;
+    if (oldVice !== undefined) {
+      trace().event("host.handshake-failed", { role: options.role, ms: elapsedMs(started), ...oldVice });
+      await connection.close();
+      throw new WireFailure(oldVice.code, oldVice.message);
     }
     if (!(answer instanceof Error) && answer.type === "ready") {
       trace().event("host.ready", { role: options.role, ms: elapsedMs(started) });

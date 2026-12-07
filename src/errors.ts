@@ -12,6 +12,7 @@ export const ERROR_CODES = [
   "limit-exceeded",
   "unsupported-in-space",
   "installation-incomplete",
+  "unauthorized",
   "operation-failed",
   "conflict",
   "stale-revision",

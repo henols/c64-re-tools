@@ -1,6 +1,8 @@
 // The message layer of the Host Runtime wire: protocol identity, error codes, the message shapes and
 // their parsers, and the field checks that every validator uses.
 
+import { createHash, timingSafeEqual } from "node:crypto";
+
 import { ERROR_CODES, Refusal, type ErrorCode } from "../errors.ts";
 import type { ToolOperation, ToolOperations } from "./tools.ts";
 import type { ViceOperation, ViceOperations } from "./vice.ts";
@@ -8,7 +10,7 @@ import type { ViceOperation, ViceOperations } from "./vice.ts";
 /** Private Host Runtime protocol identifier. */
 export const HOST_PROTOCOL_ID = "c64-re-tools-host" as const;
 /** Bumped on any incompatible change; a mismatch fails the handshake. */
-export const HOST_PROTOCOL_VERSION = 5;
+export const HOST_PROTOCOL_VERSION = 6;
 /** After ready, the client pings this often, on every connection. */
 export const HEARTBEAT_INTERVAL_MS = 10_000;
 /** Either side closes a connection that has sent nothing for this long. */
@@ -41,14 +43,25 @@ export interface Hello {
   /** The package version of the client (see checkRelease). A client of an older protocol version sends none. */
   release?: string;
   role: Role;
+  /** The shared secret of a host that requires one (C64RT_HOST_TOKEN). */
+  token?: string;
   /** vice-session only; fixed for the session. */
   videoStandard?: VideoStandard;
+}
+
+/** The VICE that a host runs: its version and, for a build from VICE's source tree, its SVN revision. */
+export interface ViceBuild {
+  major: number;
+  minor: number;
+  revision?: number;
 }
 
 export interface Ready {
   type: "ready";
   /** The package version of the host (see checkRelease). */
   release: string;
+  /** The VICE of the host; absent when the host does not tell. */
+  vice?: ViceBuild;
 }
 
 /** Sent instead of `ready` when the handshake fails; the host then closes. */
@@ -154,7 +167,9 @@ export function parseClientMessage(value: unknown): ReceivedClientMessage {
     if (value.videoStandard !== undefined && !isOneOf(VIDEO_STANDARDS, value.videoStandard)) {
       throw new ProtocolError("hello has an unknown video standard");
     }
+    if (value.token !== undefined && typeof value.token !== "string") throw new ProtocolError("hello has a token that is not a string");
     const hello: Hello = { type: "hello", protocol: value.protocol, version: value.version, role: value.role };
+    if (value.token !== undefined) hello.token = value.token;
     if (value.release !== undefined) hello.release = value.release;
     if (value.videoStandard !== undefined) hello.videoStandard = value.videoStandard;
     return hello;
@@ -174,7 +189,15 @@ export function parseHostMessage(value: unknown): HostMessage {
   if (!isObject(value)) throw new ProtocolError("message is not an object");
   if (value.type === "ready") {
     if (typeof value.release !== "string") throw new ProtocolError("ready lacks the release");
-    return { type: "ready", release: value.release };
+    const ready: Ready = { type: "ready", release: value.release };
+    if (value.vice !== undefined) {
+      const vice = value.vice;
+      if (!isObject(vice) || !Number.isInteger(vice.major) || !Number.isInteger(vice.minor) || (vice.revision !== undefined && !Number.isInteger(vice.revision))) {
+        throw new ProtocolError("ready has a malformed VICE build");
+      }
+      ready.vice = { major: vice.major as number, minor: vice.minor as number, ...(vice.revision === undefined ? {} : { revision: vice.revision as number }) };
+    }
+    return ready;
   }
   if (value.type === "pong") return { type: "pong" };
   if (value.type === "error") {
@@ -280,4 +303,41 @@ export function onlyFields(value: Fields, allowed: readonly string[], where?: st
   for (const key of Object.keys(value)) {
     if (!allowed.includes(key)) invalid(where === undefined ? `unknown field: ${key}` : `unknown field in ${where}: ${key}`);
   }
+}
+
+/** The first SVN revision of VICE with the joystick and keyboard fix (VICE bug #2202). */
+export const MIN_VICE_REVISION = 45971;
+
+/** The environment variable that lets the client use a VICE older than MIN_VICE_REVISION. */
+export const ALLOW_OLD_VICE = "C64RT_ALLOW_OLD_VICE";
+
+/** "VICE 3.10 SVN r45999" or "VICE 3.10 (a release, no SVN revision)". */
+export function describeViceBuild(build: ViceBuild): string {
+  return build.revision === undefined ? `VICE ${build.major}.${build.minor} (no SVN revision)` : `VICE ${build.major}.${build.minor} SVN r${build.revision}`;
+}
+
+/**
+ * Refuses a host whose VICE is older than SVN r45971. A build that shows no
+ * revision (a release, or a build from source without SVN_REVISION_OVERRIDE)
+ * is refused too, unless the major.minor is newer than 3.10. C64RT_ALLOW_OLD_VICE=1
+ * accepts any build. A host that does not tell its VICE is not refused.
+ */
+export function checkViceBuild(build: ViceBuild | undefined, env: NodeJS.ProcessEnv = process.env): WireError | undefined {
+  if (build === undefined || env[ALLOW_OLD_VICE] === "1") return undefined;
+  const newer = build.major > 3 || (build.major === 3 && build.minor > 10);
+  if (newer || (build.revision !== undefined && build.revision >= MIN_VICE_REVISION)) return undefined;
+  return {
+    code: "installation-incomplete",
+    message:
+      `The VICE of the host runtime is ${describeViceBuild(build)}. c64-re-tools needs VICE SVN r${MIN_VICE_REVISION} or later: older builds hold bits 5-7 of CIA 1 ports A and B low (VICE bug #2202), so joystick and keyboard input fail. ` +
+      `Run a newer VICE on the host. To build one from source, run configure with SVN_REVISION_OVERRIDE=<revision>, so that x64sc -version shows the revision. ` +
+      `To use this VICE anyway, set ${ALLOW_OLD_VICE}=1 where the MCP server runs.`,
+  };
+}
+
+/** True when `given` is the `expected` token. The compare takes the same time for any wrong token of the same length. */
+export function tokenMatches(given: string | undefined, expected: string): boolean {
+  const a = createHash("sha256").update(given ?? "").digest();
+  const b = createHash("sha256").update(expected).digest();
+  return timingSafeEqual(a, b) && given !== undefined;
 }

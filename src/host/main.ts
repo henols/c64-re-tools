@@ -1,10 +1,11 @@
 #!/usr/bin/env tsx
 
 import { constants } from "node:os";
+import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
 import { describeError } from "../errors.ts";
-import { DEFAULT_HOST_PORT } from "../protocol/messages.ts";
+import { DEFAULT_HOST_PORT, MIN_VICE_REVISION } from "../protocol/messages.ts";
 import { ProcessSupervisor } from "../native/processes.ts";
 import { startTrace, trace } from "../trace.ts";
 import { ListenError, parsePort, startHostServer, stopSignal } from "./server.ts";
@@ -18,19 +19,24 @@ import { oldNodeRefusal, PACKAGE } from "../package.ts";
 const HELP = `c64-re-tools-host
 
 Usage:
-  npx -y --package=${PACKAGE.name}@${PACKAGE.tag} c64-re-tools-host [--port <port>] [--log-console] [--log-dir <directory>]
+  npx -y --package=${PACKAGE.name}@${PACKAGE.tag} c64-re-tools-host [--port <port>] [--host <address>] [--token-file <file>] [--max-sessions <n>] [--log-console] [--log-dir <directory>]
   c64-re-tools-host --help
 
 Runs the c64-re-tools Host Runtime in the foreground. It first starts VICE
 once (x64sc on PATH, or C64RT_VICE) and does not start if VICE cannot run.
-It listens on port ${DEFAULT_HOST_PORT} on every address, so a dev container
-reaches it as host.docker.internal. It starts one VICE emulator for each
+It listens on 127.0.0.1, port ${DEFAULT_HOST_PORT}. Use --host 0.0.0.0 to listen on
+every address (a container); that needs a token, from C64RT_HOST_TOKEN or
+--token-file, and the host refuses to start without one. It starts one VICE emulator for each
 connected c64-re-tools-mcp process, and runs the tools that come with VICE
 (c1541, petcat) for skill scripts. Stop it with Ctrl+C; that stops every
 emulator and tool it started.
 
 Options:
   --port <port>            Listen on this port instead (0 picks a free port).
+  --host <address>         Listen on this address instead of 127.0.0.1.
+  --token-file <file>      Read the access token from this file. Clients send it
+                           in C64RT_HOST_TOKEN. A client without it is refused.
+  --max-sessions <n>       Most VICE sessions at one time (default 4).
   --log-console            Also print each request with its result, and each run
                            of c1541 or petcat, to the console.
   --log-dir <directory>    Write the same events as JSON lines to a file in this
@@ -47,10 +53,10 @@ function log(line: string): void {
 }
 
 async function main(): Promise<number> {
-  let values: { help?: boolean; port?: string; "log-console"?: boolean; "log-dir"?: string };
+  let values: { help?: boolean; port?: string; host?: string; "token-file"?: string; "max-sessions"?: string; "log-console"?: boolean; "log-dir"?: string };
   try {
     ({ values } = parseArgs({
-      options: { help: { type: "boolean" }, port: { type: "string" }, "log-console": { type: "boolean" }, "log-dir": { type: "string" } },
+      options: { help: { type: "boolean" }, port: { type: "string" }, host: { type: "string" }, "token-file": { type: "string" }, "max-sessions": { type: "string" }, "log-console": { type: "boolean" }, "log-dir": { type: "string" } },
       strict: true,
     }));
   } catch (error) {
@@ -77,6 +83,33 @@ async function main(): Promise<number> {
   const port = values.port === undefined ? DEFAULT_HOST_PORT : parsePort(values.port);
   if (port === undefined) {
     process.stderr.write(`--port must be a number from 0 to 65535, written with digits only. You gave "${values.port}".\n`);
+    return 2;
+  }
+
+  const bind = values.host ?? "127.0.0.1";
+  if (bind === "") {
+    process.stderr.write("--host needs an address.\n");
+    return 2;
+  }
+  const maxSessions = values["max-sessions"] === undefined ? 4 : /^[0-9]+$/.test(values["max-sessions"]) ? Number(values["max-sessions"]) : 0;
+  if (maxSessions < 1) {
+    process.stderr.write(`--max-sessions must be a whole number of 1 or more. You gave "${values["max-sessions"]}".\n`);
+    return 2;
+  }
+  let token: string | undefined = process.env.C64RT_HOST_TOKEN;
+  const tokenFile = values["token-file"];
+  if (tokenFile !== undefined) {
+    try {
+      token = readFileSync(tokenFile, "utf8").trim();
+    } catch (error) {
+      process.stderr.write(`Cannot read --token-file ${tokenFile}: ${describeError(error)}\n`);
+      return 2;
+    }
+  }
+  if (token === "") token = undefined;
+  const loopback = bind === "127.0.0.1" || bind === "::1" || bind === "localhost";
+  if (!loopback && token === undefined) {
+    process.stderr.write(`Refusing to listen on ${bind} without a token. Set C64RT_HOST_TOKEN or give --token-file.\n`);
     return 2;
   }
 
@@ -109,13 +142,18 @@ async function main(): Promise<number> {
   log(`VICE ${vice.major}.${vice.minor}${vice.revision === undefined ? "" : ` r${vice.revision}`} starts`);
   const flaws = viceFlaws(vice);
   // A known VICE flaw is named, not worked around.
+  if (vice.revision === undefined || vice.revision < MIN_VICE_REVISION) log(`VICE is older than r${MIN_VICE_REVISION}; clients refuse it unless C64RT_ALLOW_OLD_VICE=1.`);
   for (const flaw of flaws) log(`Known VICE flaw: ${flaw.text}`);
 
   let server;
   try {
     server = await startHostServer({
-      host: "0.0.0.0",
+      host: bind,
       port,
+      ...(token === undefined ? {} : { token }),
+      maxSessions,
+      idleTimeoutMs: 1_800_000,
+      vice: { major: vice.major, minor: vice.minor, ...(vice.revision === undefined ? {} : { revision: vice.revision }) },
       log,
       createViceSession: viceSessionFactory({
         supervisor,

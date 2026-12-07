@@ -589,3 +589,67 @@ test("with C64RT_TRACE every connection and request leaves a trace line with the
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+async function serveWith(options: Partial<Parameters<typeof startHostServer>[0]>, log: StubLog): Promise<HostServer> {
+  const server = await startHostServer({ port: 0, createViceSession: stubFactory(log), ...options });
+  servers.push(server);
+  return server;
+}
+
+test("with a token, a client without it or with a wrong one is refused as unauthorized before an emulator starts", async () => {
+  const log: StubLog = { started: [], closed: 0 };
+  const server = await serveWith({ token: "s3cret" }, log);
+  for (const token of [undefined, "wrong"]) {
+    const client = await RawClient.open(server);
+    client.send(token === undefined ? hello : { ...hello, token });
+    const reply = (await client.next()) as { type: string; error: { code: string } };
+    assert.equal(reply.error.code, "unauthorized");
+    await client.closed;
+  }
+  assert.equal(log.started.length, 0);
+  const good = await RawClient.open(server);
+  good.send({ ...hello, token: "s3cret" });
+  assert.equal(((await good.next()) as { type: string }).type, "ready");
+  good.end();
+});
+
+test("sessions beyond the limit are refused as limit-exceeded, and a closed session frees its slot", async () => {
+  const log: StubLog = { started: [], closed: 0 };
+  const server = await serveWith({ maxSessions: 1 }, log);
+  const first = await RawClient.open(server);
+  first.send(hello);
+  assert.equal(((await first.next()) as { type: string }).type, "ready");
+  const second = await RawClient.open(server);
+  second.send(hello);
+  assert.equal(((await second.next()) as { error: { code: string } }).error.code, "limit-exceeded");
+  first.end();
+  await first.closed;
+  let third: RawClient | undefined;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    third = await RawClient.open(server);
+    third.send(hello);
+    if (((await third.next()) as { type: string }).type === "ready") break;
+    third = undefined;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  assert.ok(third, "the slot is free again");
+  third.end();
+});
+
+test("ready reports the VICE build the host runs", async () => {
+  const log: StubLog = { started: [], closed: 0 };
+  const server = await serveWith({ vice: { major: 3, minor: 10, revision: 46000 } }, log);
+  const client = await RawClient.open(server);
+  client.send(hello);
+  assert.deepEqual(await client.next(), { type: "ready", release: PACKAGE.version, vice: { major: 3, minor: 10, revision: 46000 } });
+  client.end();
+});
+
+test("a session with no request for the idle timeout is closed", async () => {
+  const log: StubLog = { started: [], closed: 0 };
+  const server = await serveWith({ idleTimeoutMs: 100 }, log);
+  const client = await RawClient.open(server);
+  client.send(hello);
+  await client.next();
+  await client.closed;
+});

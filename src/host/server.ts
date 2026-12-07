@@ -3,7 +3,7 @@ import { createServer, type Server, type Socket } from "node:net";
 import { encodeFrame, FrameTooLarge, MessageReader } from "../protocol/framing.ts";
 import { describeError, describeErrorStack, isRefusal } from "../errors.ts";
 import { PACKAGE } from "../package.ts";
-import { checkHello, isOneOf, HEARTBEAT_TIMEOUT_MS, parseClientMessage, ProtocolError, type HostMessage, type ReceivedRequest, type VideoStandard, type WireError, WireFailure } from "../protocol/messages.ts";
+import { checkHello, tokenMatches, isOneOf, HEARTBEAT_TIMEOUT_MS, parseClientMessage, ProtocolError, type Hello, type HostMessage, type ReceivedRequest, type VideoStandard, type ViceBuild, type WireError, WireFailure } from "../protocol/messages.ts";
 import { TOOL_OPERATIONS, validateToolParams, type ToolOperation, type ToolOperations } from "../protocol/tools.ts";
 import { attachmentCount, VICE_OPERATIONS, validateViceParams, type ViceOperation, type ViceOperations } from "../protocol/vice.ts";
 import { elapsedMs, summarize, trace } from "../trace.ts";
@@ -50,6 +50,14 @@ export interface HostServerOptions {
   log?: (line: string) => void;
   /** The package version that the host compares with the client's and gives in ready; PACKAGE.version when not given. */
   release?: string;
+  /** A client must give this token in hello; without it, any client may connect. */
+  token?: string;
+  /** The most VICE sessions at one time; a client over the limit is refused. Without it, no limit. */
+  maxSessions?: number;
+  /** A VICE session that gets no request for this long is closed (pings do not count). Without it, never. */
+  idleTimeoutMs?: number;
+  /** The VICE that the host runs; given in ready, so that a client can refuse an old one. */
+  vice?: ViceBuild;
 }
 
 export interface HostServer {
@@ -68,6 +76,11 @@ function toWireError(error: unknown, fallback: WireError): WireError {
   return isRefusal(error) ? { code: error.code, message: error.message } : fallback;
 }
 
+/** The count of VICE sessions that the connections of one listener hold. */
+interface Slots {
+  used: number;
+}
+
 /** Numbers the connections of this process, for the trace. */
 let connectionCount = 0;
 
@@ -81,6 +94,9 @@ class Connection {
   #shuttingDown = false;
   readonly #toolAbort = new AbortController();
   #isTool = false;
+  #holdsSlot = false;
+  readonly #slots: Slots;
+  #idleTimer: NodeJS.Timeout | undefined;
   readonly #reader = new MessageReader();
 
   readonly #socket: Socket;
@@ -93,8 +109,9 @@ class Connection {
   #refusedTimer: NodeJS.Timeout | undefined;
   #resolveClosed!: () => void;
 
-  constructor(socket: Socket, options: HostServerOptions, log: (line: string) => void) {
+  constructor(socket: Socket, options: HostServerOptions, slots: Slots, log: (line: string) => void) {
     this.#socket = socket;
+    this.#slots = slots;
     this.#options = options;
     this.#release = options.release ?? PACKAGE.version;
     // Every line names its connection, so the console shows which client starts and stops what.
@@ -192,11 +209,11 @@ class Connection {
     if (this.#state === "handshake") {
       if (message.type !== "hello") throw new ProtocolError("first message is not hello");
       clearTimeout(this.#handshakeTimer);
-      const mismatch = checkHello(message, this.#release);
-      if (mismatch !== undefined) {
-        this.#log(`refusing a client: ${mismatch.message}`);
-        trace().event("connection.refused", { connection: this.#id, role: message.role, ...mismatch });
-        this.#send({ type: "error", error: mismatch });
+      const refusal = this.#checkAccess(message);
+      if (refusal !== undefined) {
+        this.#log(`refusing a client: ${refusal.message}`);
+        trace().event("connection.refused", { connection: this.#id, role: message.role, ...refusal });
+        this.#send({ type: "error", error: refusal });
         this.#endRefused();
         this.#state = "closed";
         return;
@@ -204,7 +221,7 @@ class Connection {
       if (message.role === "tool") {
         this.#isTool = true;
         this.#state = "open";
-        this.#send({ type: "ready", release: this.#release });
+        this.#send({ type: "ready", release: this.#release, ...this.#viceField() });
         this.#log("ready for tool requests");
         trace().event("connection.ready", { connection: this.#id, role: "tool" });
         this.#restartHeartbeat();
@@ -221,7 +238,45 @@ class Connection {
       this.#send({ type: "pong" });
       return;
     }
+    this.#restartIdle();
     this.#contain(this.#answer(message, attachments));
+  }
+
+  /** The refusal of a client that may not connect, or undefined. Takes a session slot for a VICE session that it admits. */
+  #checkAccess(hello: Hello): WireError | undefined {
+    const { token, maxSessions } = this.#options;
+    if (token !== undefined && !tokenMatches(hello.token, token)) {
+      return {
+        code: "unauthorized",
+        message: "The c64-re-tools host runtime requires a token and the client gave none or a wrong one. Set C64RT_HOST_TOKEN where the MCP server runs to the token of the host runtime.",
+      };
+    }
+    const mismatch = checkHello(hello, this.#release);
+    if (mismatch !== undefined) return mismatch;
+    if (hello.role === "vice-session") {
+      if (maxSessions !== undefined && this.#slots.used >= maxSessions) {
+        return {
+          code: "limit-exceeded",
+          message: `The host runtime already runs ${maxSessions} VICE session(s), its limit. Close a session or start the host runtime with a higher --max-sessions, then try again.`,
+        };
+      }
+      this.#slots.used++;
+      this.#holdsSlot = true;
+    }
+    return undefined;
+  }
+
+  #viceField(): { vice?: ViceBuild } {
+    const { vice } = this.#options;
+    return vice === undefined ? {} : { vice };
+  }
+
+  /** A session with no request for the idle timeout is abandoned: close it, and with it its emulator. */
+  #restartIdle(): void {
+    const timeout = this.#options.idleTimeoutMs;
+    if (timeout === undefined || this.#isTool) return;
+    clearTimeout(this.#idleTimer);
+    this.#idleTimer = setTimeout(() => this.#abort(`no request for ${timeout} ms; the session is abandoned`), timeout);
   }
 
   async #startSession(videoStandard: VideoStandard): Promise<void> {
@@ -232,7 +287,8 @@ class Connection {
     if (session === undefined || this.#state === "closed") return;
     this.#session = session;
     this.#state = "open";
-    this.#send({ type: "ready", release: this.#release });
+    this.#send({ type: "ready", release: this.#release, ...this.#viceField() });
+    this.#restartIdle();
     this.#log(`VICE session ready after ${Math.round(performance.now() - started)} ms`);
     trace().event("connection.ready", { connection: this.#id, role: "vice-session", videoStandard, ms: elapsedMs(started) });
     this.#restartHeartbeat();
@@ -306,6 +362,7 @@ class Connection {
     clearTimeout(this.#handshakeTimer);
     clearTimeout(this.#heartbeatTimer);
     clearTimeout(this.#refusedTimer);
+    clearTimeout(this.#idleTimer);
     // Tool work for a client that is gone stops: its children and workspaces go too.
     this.#toolAbort.abort();
     const session = this.#session ?? (await this.#starting);
@@ -315,6 +372,10 @@ class Connection {
       await session?.close();
     } catch (error) {
       this.#log(`session close failed: ${describeError(error)}`);
+    }
+    if (this.#holdsSlot) {
+      this.#holdsSlot = false;
+      this.#slots.used--;
     }
     this.#log("closed");
     this.#resolveClosed();
@@ -370,10 +431,11 @@ export async function startHostServer(options: HostServerOptions): Promise<HostS
   const log = options.log ?? (() => {});
   const host = options.host ?? "127.0.0.1";
   const connections = new Set<Connection>();
+  const slots: Slots = { used: 0 };
   const servers: Server[] = [];
   const listen = (address: string, port: number) => {
     const server: Server = createServer((socket) => {
-      const connection = new Connection(socket, options, log);
+      const connection = new Connection(socket, options, slots, log);
       connections.add(connection);
       void connection.closed.then(() => connections.delete(connection));
     });
