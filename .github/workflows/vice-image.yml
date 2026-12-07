@@ -135,8 +135,9 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: github.event_name != 'pull_request'
     needs: [build]
+    # The gate upstream of build is skipped on a branch run; success() would skip publish.
+    if: ${{ !cancelled() && !failure() && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
