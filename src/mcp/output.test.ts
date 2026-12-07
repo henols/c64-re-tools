@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { isRefusal } from "../errors.ts";
+import { failsWith } from "../errors.testkit.ts";
 import { checkOut } from "../host-client/transfer.ts";
 import { writeOut } from "./output.ts";
 
@@ -16,7 +16,7 @@ const outside = join(scratch, "outside");
 mkdirSync(join(project, ".c64-re-tools"), { recursive: true });
 mkdirSync(outside);
 
-const refused = (error: unknown) => isRefusal(error) && error.code === "invalid-input";
+const refused = failsWith("invalid-input");
 
 test("out writes the bytes to the absolute path of a project file, makes its directories, overwrites and gives the absolute path", () => {
   const first = writeOut(checkOut(join(project, "dumps", "..", "dumps", "ram.bin")), Buffer.from([1, 2, 3]));

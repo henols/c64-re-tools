@@ -4,40 +4,21 @@
 // the leftovers of a generated source.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { after, test } from "node:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
 
 import { COVERAGE } from "../../src/c64.ts";
-import { ACME, findTool } from "../../src/native/discover.ts";
+import { ACME } from "../../src/native/discover.ts";
 import { withWrite } from "../../src/knowledge/database.ts";
 import { applyBatch } from "../../src/knowledge/write.ts";
 import { findBasic, findCopies, findFills, findLeftovers, findText } from "../../skills/c64-provenance/scripts/lib/leftovers.ts";
 import { separate } from "../../src/knowledge/separate.ts";
-import { readEnvelope, seededBytes } from "../kit.ts";
+import { runScriptSync, scratchDir, seededBytes, skillScript, toolSkip } from "../kit.ts";
 import { importCoverage, importImage } from "../fixtures/program.ts";
 
-const roots: string[] = [];
-after(() => {
-  for (const root of roots) rmSync(root, { recursive: true, force: true });
-});
-
-let acmeSkip: string | false = false;
-try {
-  findTool(ACME);
-} catch {
-  acmeSkip = "ACME is not installed: install acme or set C64RT_ACME to run this test";
-}
-
-const provenance = resolve(import.meta.dirname, "../../skills/c64-provenance/scripts/provenance.ts");
-const source = resolve(import.meta.dirname, "../../skills/c64-source/scripts/source.ts");
-/** Runs a script in `cwd`: the exit status, the envelope, and json (the body, or { error: { code, message } }). */
-const script = (path: string, args: string[], cwd: string) => {
-  const spawned = spawnSync(process.execPath, [...process.execArgv, path, ...args], { cwd, encoding: "utf8" });
-  return { status: spawned.status, stdout: spawned.stdout, stderr: spawned.stderr, ...readEnvelope(spawned.stdout, spawned.status) };
-};
+const provenance = skillScript("c64-provenance", "provenance.ts");
+const source = skillScript("c64-source", "source.ts");
 
 /** PETSCII bytes of upper-case text, as the C64 shows them after a reset. */
 const petscii = (text: string) => [...text].map((character) => character.charCodeAt(0));
@@ -160,9 +141,8 @@ test("residue is untouched bytes without text, fill, code regions and dead code;
   assert.deepEqual(found.deadCode, [{ start: 0x10f0, end: 0x10ff, stages: [0], access: ["untouched"] }]);
 });
 
-test("with real ACME, the dead and the unknown code of the leftovers command are the code of the leftovers and the unknown code of a generated source", { skip: acmeSkip, timeout: 600_000 }, () => {
-  const root = mkdtempSync(join(tmpdir(), "c64-re-tools-leftovers-"));
-  roots.push(root);
+test("with real ACME, the dead and the unknown code of the leftovers command are the code of the leftovers and the unknown code of a generated source", { skip: toolSkip(ACME), timeout: 600_000 }, () => {
+  const root = scratchDir("leftovers");
   // $1000 JSR $1010; JMP ($1030): a run wrote the vector. $1006 LDA #2; RTS: nothing reaches it, no run executed it. $1010 RTS.
   const memory = new Uint8Array(0x10000);
   memory.set([0x20, 0x10, 0x10, 0x6c, 0x30, 0x10, 0xa9, 0x02, 0x60], 0x1000);
@@ -178,10 +158,10 @@ test("with real ACME, the dead and the unknown code of the leftovers command are
   const spans = (list: Listed | undefined) => (list?.listed ?? []).map((item) => [item.start, item.end]);
   const flows = (list: Listed | undefined) => (list?.listed ?? []).map((item) => [item.at, item.kind]);
   const both = () => {
-    const left = script(provenance, ["leftovers"], root);
-    assert.equal(left.status, 0, left.stdout + left.stderr);
-    const made = script(source, ["generate", "--out", "src"], root);
-    assert.equal(made.status, 0, made.stdout + made.stderr);
+    const left = runScriptSync(provenance, ["leftovers"], { cwd: root });
+    assert.equal(left.status, 0, left.stdout);
+    const made = runScriptSync(source, ["generate", "--out", "src"], { cwd: root });
+    assert.equal(made.status, 0, made.stdout);
     const found = left.json as { deadCode: Listed; unknownCode?: Listed; unresolved?: Listed };
     const generated = made.json as { leftovers?: Listed; unknownCode?: Listed & { unresolved: Listed } };
     assert.deepEqual([spans(found.deadCode), spans(found.unknownCode), flows(found.unresolved)], [spans(generated.leftovers), spans(generated.unknownCode), flows(generated.unknownCode?.unresolved)]);
@@ -197,8 +177,7 @@ test("with real ACME, the dead and the unknown code of the leftovers command are
 });
 
 test("the leftovers command lists each kind of finding with --max-listed, and --out gets the fields of the body with all findings", () => {
-  const root = mkdtempSync(join(tmpdir(), "c64-re-tools-leftovers-"));
-  roots.push(root);
+  const root = scratchDir("leftovers");
   const memory = new Uint8Array(0x10000);
   memory.set(seededBytes(9, 0x0f), 0x2000); // zeros around the texts, as strings usually have
   memory.set(petscii("CRACKED BY THE GANG"), 0x2010);
@@ -215,9 +194,9 @@ test("the leftovers command lists each kind of finding with --max-listed, and --
   coverage[0x2000] = COVERAGE.ramExecute;
   importCoverage(root, { "cov.bin": coverage });
 
-  const run = script(provenance, ["leftovers", "--out", ".c64-re-tools/local/leftovers.json", "--max-listed", "1"], root);
-  assert.equal(run.status, 0, run.stdout + run.stderr);
-  const result = run.json as Record<string, any>;
+  const run = runScriptSync(skillScript("c64-provenance", "provenance.ts"), ["leftovers", "--out", ".c64-re-tools/local/leftovers.json", "--max-listed", "1"], { cwd: root });
+  assert.equal(run.status, 0, run.stdout);
+  const result = run.json;
   assert.match(run.envelope.hint ?? "", /cut: count gives its full size\. To get the rest, give a larger --max-listed, or read \.c64-re-tools\/local\/leftovers\.json\./);
   assert.equal(result.entry, "$2000");
   assert.equal(result.stages, 2);

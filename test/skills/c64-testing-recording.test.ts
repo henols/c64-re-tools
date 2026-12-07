@@ -3,28 +3,26 @@
 // and the refusal when c64run is missing.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { after, afterEach, beforeEach, test } from "node:test";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
 
 import { ENTRY_DURING_INPUT, entryStateCheck, entryStateDiffers, firstDifference, joystickMask, mover, parseStateItem, pinLines, readRecordFile, readRecording, showRecording, loaderEntryState, record, siteMap, trackInput } from "../../skills/c64-testing/scripts/lib/recording.ts";
 import { rebuildNames, replay, replayAll } from "../../skills/c64-testing/scripts/lib/replay.ts";
 import { Refusal } from "../../src/errors.ts";
+import { failsWith } from "../../src/errors.testkit.ts";
 import { C64RUN_PROTOCOL, type C64RunSession } from "../../src/native/c64run.ts";
+import { shellStandIn } from "../../src/native/standin.testkit.ts";
 import { namesOf } from "../../skills/c64-testing/scripts/lib/scenario.ts";
 import { withRead, withWrite } from "../../src/knowledge/database.ts";
 import { renameSymbol } from "../../src/knowledge/write.ts";
 import { importCoverage, importImage } from "../fixtures/program.ts";
-import { readEnvelope } from "../kit.ts";
+import { runScriptSync, skillScript } from "../kit.ts";
+import { testingProject } from "./testing-project.ts";
 
-const project = mkdtempSync(join(tmpdir(), "c64-re-tools-recording-"));
+const project = testingProject("recording");
 mkdirSync(join(project, ".c64-re-tools"));
-const home = process.cwd();
-beforeEach(() => process.chdir(project));
-afterEach(() => process.chdir(home));
-after(() => rmSync(project, { recursive: true, force: true }));
+const script = skillScript("c64-testing", "testing.ts");
 
 const valid = {
   name: "walk",
@@ -89,53 +87,41 @@ test("the coverage of a record file starts at the first input read, at the progr
  * or with `marks` false never. At the mark, the stack pointer is $f6 and pages 0-3 are `pages`.
  */
 function recordingCore(name: string, from: string, marks = true, pages = new Uint8Array(0x400)): { path: string; log: string } {
-  const path = join(project, name);
   const log = join(project, `${name}.log`);
   const state = "ok tick=982800 sync=1 pc=1aed a=00 x=00 y=00 s=fd p=16 line=0 cycle=7 hash=0123abcd";
-  writeFileSync(
-    path,
-    [
-      "#!/bin/sh",
-      "while read cmd rest; do",
-      `  echo "$cmd $rest" >> ${log}`,
-      '  case "$cmd" in',
-      `    version) echo "ok c64run protocol=${C64RUN_PROTOCOL} chips=test" ;;`,
-      '    inputs|write) echo "ok" ;;',
-      '    key|joy) echo "ok tick=982800" ;;',
-      '    record) [ "$rest" = off ] || : > "$rest"; echo "ok" ;;',
-      '    sites) echo "ok unknown=0" ;;',
-      `    marked) if [ ${marks} = true ] && [ -e ${log}.marked ]; then echo "ok tick=990000 phase=00"; else : > ${log}.marked; echo "ok none"; fi ;;`,
-      `    marked-ram) echo "ok s=f6 ram=${Buffer.from(pages).toString("hex")}" ;;`,
-      '    coverage) case "$rest" in',
-      `        status) echo "${from}" ;;`,
-      '        on*|off) echo "ok" ;;',
-      '        *) head -c 65536 /dev/zero > "$rest"; echo "ok" ;;',
-      "      esac ;;",
-      "    quit) exit 0 ;;",
-      `    *) echo "${state}" ;;`,
-      "  esac",
-      "done",
-      "",
-    ].join("\n"),
-  );
-  chmodSync(path, 0o755);
+  const path = shellStandIn(project, name, [
+    "while read cmd rest; do",
+    `  echo "$cmd $rest" >> ${log}`,
+    '  case "$cmd" in',
+    `    version) echo "ok c64run protocol=${C64RUN_PROTOCOL} chips=test" ;;`,
+    '    inputs|write) echo "ok" ;;',
+    '    key|joy) echo "ok tick=982800" ;;',
+    '    record) [ "$rest" = off ] || : > "$rest"; echo "ok" ;;',
+    '    sites) echo "ok unknown=0" ;;',
+    `    marked) if [ ${marks} = true ] && [ -e ${log}.marked ]; then echo "ok tick=990000 phase=00"; else : > ${log}.marked; echo "ok none"; fi ;;`,
+    `    marked-ram) echo "ok s=f6 ram=${Buffer.from(pages).toString("hex")}" ;;`,
+    '    coverage) case "$rest" in',
+    `        status) echo "${from}" ;;`,
+    '        on*|off) echo "ok" ;;',
+    '        *) head -c 65536 /dev/zero > "$rest"; echo "ok" ;;',
+    "      esac ;;",
+    "    quit) exit 0 ;;",
+    `    *) echo "${state}" ;;`,
+    "  esac",
+    "done",
+  ]);
   return { path, log };
 }
 
 test("record starts the coverage as the record file tells, and the summary gives where it started", { skip: process.platform === "win32" ? "the stand-in replay core is a shell script" : false }, () => {
-  writeFileSync(join(project, "game.prg"), Uint8Array.of(0x01, 0x08, 0x00));
   const record = (name: string, coverage: string | undefined, from: string) => {
     const core = recordingCore(`c64run-${name}`, from);
-    const run = spawnSync(process.execPath, [...process.execArgv, resolve(home, "skills/c64-testing/scripts/testing.ts"), "record", file(`${name}.json`, { name, program: "game.prg", symbols: "none", ...(coverage === undefined ? {} : { coverage }), steps: [{ frames: 10 }] }), "--out", `tests/recordings/${name}`], {
-      cwd: project,
-      encoding: "utf8",
-      env: { ...process.env, C64RT_C64RUN: core.path },
-    });
-    assert.equal(run.status, 0, run.stdout + run.stderr);
+    const run = runScriptSync(script, ["record", file(`${name}.json`, { name, program: "game.prg", symbols: "none", ...(coverage === undefined ? {} : { coverage }), steps: [{ frames: 10 }] }), "--out", `tests/recordings/${name}`], { cwd: project, env: { C64RT_C64RUN: core.path } });
+    assert.equal(run.status, 0, run.stdout);
     const commands = readFileSync(core.log, "utf8").split("\n");
     // The coverage starts after the program is in memory: the start of the C64 itself is never in the map.
     assert.ok(commands.findIndex((line) => line.startsWith("coverage on")) > commands.map((line) => line.startsWith("write ")).lastIndexOf(true), commands.join(", "));
-    return { body: readEnvelope(run.stdout, run.status).json, commands };
+    return { body: run.json, commands };
   };
   const input = record("by-input", undefined, "ok from tick=982800 pc=1aed");
   assert.ok(input.commands.includes("coverage on-input"));
@@ -146,19 +132,14 @@ test("record starts the coverage as the record file tells, and the summary gives
 });
 
 test("a record into the folder of an earlier recording names each file that the knowledge gives as evidence and that the record changed", { skip: process.platform === "win32" ? "the stand-in replay core is a shell script" : false }, () => {
-  writeFileSync(join(project, "game.prg"), Uint8Array.of(0x01, 0x08, 0x00));
   const earlier = new Uint8Array(0x10000);
   earlier[0x0801] = 4;
   importCoverage(project, { "tests/recordings/cited/coverage.bin": earlier });
   withWrite((db) => renameSymbol(db, { origin: "llm", evidence: [{ kind: "test", ref: "tests/recordings/cited/recording.json", sha256: "0".repeat(64) }] }, { address: 0x0801, name: "start" }), project);
   const core = recordingCore("c64run-cited", "ok from tick=982800 pc=1aed");
-  const run = spawnSync(process.execPath, [...process.execArgv, resolve(home, "skills/c64-testing/scripts/testing.ts"), "record", file("cited.json", { name: "cited", program: "game.prg", symbols: "none", steps: [{ frames: 10 }] }), "--out", "tests/recordings/cited"], {
-    cwd: project,
-    encoding: "utf8",
-    env: { ...process.env, C64RT_C64RUN: core.path },
-  });
-  assert.equal(run.status, 0, run.stdout + run.stderr);
-  const evidence = (readEnvelope(run.stdout, run.status).json.evidence as Array<{ file: string; state: string }>).map((change) => [change.file, change.state]);
+  const run = runScriptSync(script, ["record", file("cited.json", { name: "cited", program: "game.prg", symbols: "none", steps: [{ frames: 10 }] }), "--out", "tests/recordings/cited"], { cwd: project, env: { C64RT_C64RUN: core.path } });
+  assert.equal(run.status, 0, run.stdout);
+  const evidence = run.json.evidence.map((change: { file: string; state: string }) => [change.file, change.state]);
   assert.deepEqual(evidence, [["tests/recordings/cited/coverage.bin", "changed"], ["tests/recordings/cited/recording.json", "changed"]]);
 });
 
@@ -261,7 +242,6 @@ test("the first different checkpoint names the state items that differ", () => {
 });
 
 test("replay gives INCONCLUSIVE before the replay core starts when the program changed since the recording", async () => {
-  writeFileSync(join(project, "game.prg"), Uint8Array.of(0x01, 0x08, 0x00));
   mkdirSync(join(project, "tests/recordings/walk"), { recursive: true });
   writeFileSync(
     join(project, "tests/recordings/walk/recording.json"),
@@ -304,15 +284,8 @@ test("replayAll replays the recordings in turn with the same options and an --ou
 });
 
 test("a record file names itself and the step of a key that the replay core does not have", () => {
-  const message = (name: string, value: unknown) => {
-    try {
-      readRecordFile(file(name, value));
-    } catch (error) {
-      return (error as Error).message;
-    }
-    return assert.fail(`${name} is not refused`);
-  };
-  assert.equal(message("umlaut.json", { ...valid, steps: [{ frames: 10 }, { press: { keys: "ä" } }] }), 'record file umlaut.json: step 2: press.keys: the C64 keyboard has no key "ä"');
+  const read = (name: string, value: unknown) => () => readRecordFile(file(name, value));
+  assert.throws(read("umlaut.json", { ...valid, steps: [{ frames: 10 }, { press: { keys: "ä" } }] }), { message: 'record file umlaut.json: step 2: press.keys: the C64 keyboard has no key "ä"' });
 });
 
 test("record gives the hint of replay when an event ran before the program came to the entry of the knowledge, where the loader of a rebuild jumps, or when the program did not come to it", { skip: process.platform === "win32" ? "the stand-in replay core is a shell script" : false }, () => {
@@ -321,13 +294,9 @@ test("record gives the hint of replay when an event ran before the program came 
   importImage(project, new Uint8Array(0x10000), { segments: [{ start: 0x0400, end: 0x04ff }], entry: 0x0400 });
   const record = (name: string, symbols: string, marks: boolean) => {
     const core = recordingCore(`c64run-${name}`, "ok from tick=982800 pc=1aed", marks);
-    const run = spawnSync(process.execPath, [...process.execArgv, resolve(home, "skills/c64-testing/scripts/testing.ts"), "record", file(`${name}.json`, { name, program: "game.prg", symbols, steps: [{ write: { address: "$c000", data: "01" } }, { frames: 10 }] }), "--out", `tests/recordings/${name}`], {
-      cwd: project,
-      encoding: "utf8",
-      env: { ...process.env, C64RT_C64RUN: core.path },
-    });
-    assert.equal(run.status, 0, run.stdout + run.stderr);
-    const { envelope, json } = readEnvelope(run.stdout, run.status);
+    const run = runScriptSync(script, ["record", file(`${name}.json`, { name, program: "game.prg", symbols, steps: [{ write: { address: "$c000", data: "01" } }, { frames: 10 }] }), "--out", `tests/recordings/${name}`], { cwd: project, env: { C64RT_C64RUN: core.path } });
+    assert.equal(run.status, 0, run.stdout);
+    const { envelope, json } = run;
     assert.equal((json as { result: string }).result, "PASS", "the recording replays on the reference");
     return { hint: envelope.hint ?? "", marked: readFileSync(core.log, "utf8").split("\n").includes("mark 0400") };
   };
@@ -356,12 +325,8 @@ test("record lists where the program at the entry of the knowledge differs from 
   pages[0x01f6] = 0x55;
   // The mark of the stand-in comes after the first event.
   const core = recordingCore("c64run-entry-state", "ok from tick=982800 pc=1aed", true, pages);
-  const run = spawnSync(process.execPath, [...process.execArgv, resolve(home, "skills/c64-testing/scripts/testing.ts"), "record", file("entry-state.json", { name: "entry state", program: "game.prg", symbols: "none", steps: [{ write: { address: "$c000", data: "01" } }, { frames: 10 }] }), "--out", "tests/recordings/entry-state"], {
-    cwd: project,
-    encoding: "utf8",
-    env: { ...process.env, C64RT_C64RUN: core.path },
-  });
-  const { json } = readEnvelope(run.stdout, run.status);
+  const run = runScriptSync(script, ["record", file("entry-state.json", { name: "entry state", program: "game.prg", symbols: "none", steps: [{ write: { address: "$c000", data: "01" } }, { frames: 10 }] }), "--out", "tests/recordings/entry-state"], { cwd: project, env: { C64RT_C64RUN: core.path } });
+  const { json } = run;
   assert.deepEqual([json.result, json.entryStateDiffers], ["PASS", [{ start: "$00f5", end: "$00f6" }, { start: "$028c", end: "$028c" }]], JSON.stringify(json));
 });
 

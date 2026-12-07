@@ -5,6 +5,7 @@ import { dirname, join, parse, resolve } from "node:path";
 import { test } from "node:test";
 
 import { Refusal } from "./errors.ts";
+import { failsWith } from "./errors.testkit.ts";
 import { ensureLocal, fileProject, findProject, groupAt, groupOf, namedProject, nearestEntry, newProjectFolder, projectRelative, projectRoot, refuseAbsoluteInFile, resolveProjectFile, resolveProjectPath, resolveReadFile, resolveReadPath } from "./project.ts";
 
 const root = process.cwd();
@@ -16,24 +17,21 @@ test("a project path is relative to the project folder or absolute, and stays in
   assert.throws(() => resolveProjectPath(resolve(root, "..", "outside"), root), /leads out of the project folder/);
 });
 
-test("project files must really be inside the project, also through symbolic links", () => {
+test("project files must really be inside the project, also through symbolic links", (t) => {
   const sandbox = mkdtempSync(join(tmpdir(), "c64-re-tools-project-"));
-  try {
-    const project = join(sandbox, "project");
-    mkdirSync(join(project, "build"), { recursive: true });
-    writeFileSync(join(project, "build", "game.prg"), "x");
-    writeFileSync(join(sandbox, "secret"), "x");
-    symlinkSync(join(project, "build", "game.prg"), join(project, "inside-link"));
-    symlinkSync(join(sandbox, "secret"), join(project, "outside-link"));
+  t.after(() => rmSync(sandbox, { recursive: true, force: true }));
+  const project = join(sandbox, "project");
+  mkdirSync(join(project, "build"), { recursive: true });
+  writeFileSync(join(project, "build", "game.prg"), "x");
+  writeFileSync(join(sandbox, "secret"), "x");
+  symlinkSync(join(project, "build", "game.prg"), join(project, "inside-link"));
+  symlinkSync(join(sandbox, "secret"), join(project, "outside-link"));
 
-    assert.equal(resolveProjectFile("build/game.prg", project), realpathSync(join(project, "build", "game.prg")));
-    assert.equal(resolveProjectFile("inside-link", project), realpathSync(join(project, "build", "game.prg")));
-    assert.throws(() => resolveProjectFile("outside-link", project), /symbolic link/);
-    assert.throws(() => resolveProjectFile("../secret", project), /leads out of the project folder/);
-    assert.throws(() => resolveProjectFile("missing.prg", project), (error: unknown) => (error as NodeJS.ErrnoException).code === "ENOENT");
-  } finally {
-    rmSync(sandbox, { recursive: true, force: true });
-  }
+  assert.equal(resolveProjectFile("build/game.prg", project), realpathSync(join(project, "build", "game.prg")));
+  assert.equal(resolveProjectFile("inside-link", project), realpathSync(join(project, "build", "game.prg")));
+  assert.throws(() => resolveProjectFile("outside-link", project), /symbolic link/);
+  assert.throws(() => resolveProjectFile("../secret", project), /leads out of the project folder/);
+  assert.throws(() => resolveProjectFile("missing.prg", project), (error: unknown) => (error as NodeJS.ErrnoException).code === "ENOENT");
 });
 
 /** Runs `check` with a sandbox that holds a home folder, and with HOME (USERPROFILE on Windows) set to it. */
@@ -55,8 +53,6 @@ function withHome(check: (home: string) => void): void {
   }
 }
 
-const refusal = (code: string, pattern: RegExp) => (error: unknown) => error instanceof Refusal && error.code === code && pattern.test(error.message);
-
 test("the project is the nearest folder at or above the working directory with .c64-re-tools/", () => {
   withHome((home) => {
     const game = join(home, "work", "game");
@@ -73,21 +69,21 @@ test("the lookup stops below the home folder: a .c64-re-tools/ in home makes no 
     const plain = join(home, "work", "plain");
     mkdirSync(plain, { recursive: true });
     assert.equal(findProject(plain), plain);
-    assert.throws(() => findProject(home), refusal("invalid-input", /home folder is not a project folder/));
+    assert.throws(() => findProject(home), failsWith("invalid-input", /home folder is not a project folder/));
   });
 });
 
 test("the root of a file system and a folder above the home folder are no project without .c64-re-tools/", () => {
   withHome((home) => {
     const root = parse(home).root;
-    for (const folder of [root, join(home, "..")]) assert.throws(() => findProject(folder), refusal("invalid-input", /is not a project folder\. Start in a project folder, or give --project <folder>\.$/), folder);
+    for (const folder of [root, join(home, "..")]) assert.throws(() => findProject(folder), failsWith("invalid-input", /is not a project folder\. Start in a project folder, or give --project <folder>\.$/), folder);
     const saved = process.cwd();
     try {
       // An MCP server that starts above the home folder, for example in /: a file in a plain folder of the home folder is in no project.
       process.chdir(join(home, ".."));
       mkdirSync(join(home, ".ssh"));
-      assert.throws(() => fileProject(join(home, ".ssh", "authorized_keys"), "write"), refusal("invalid-input", /is not in a project folder\. A project folder has \.c64-re-tools\/\.$/));
-      assert.throws(() => fileProject(join(root, "x.bin"), "write"), refusal("invalid-input", /is not in a project folder\. Give a file in a folder that has \.c64-re-tools\/, or start the agent in a project folder\.$/));
+      assert.throws(() => fileProject(join(home, ".ssh", "authorized_keys"), "write"), failsWith("invalid-input", /is not in a project folder\. A project folder has \.c64-re-tools\/\.$/));
+      assert.throws(() => fileProject(join(root, "x.bin"), "write"), failsWith("invalid-input", /is not in a project folder\. Give a file in a folder that has \.c64-re-tools\/, or start the agent in a project folder\.$/));
     } finally {
       process.chdir(saved);
     }
@@ -110,7 +106,7 @@ test("a path in a file that the project keeps must be relative, on every system"
   };
   for (const path of ["build/game.prg", "../v1/game.prg", "knowledge"]) refuseAbsoluteInFile(path, "program", fail);
   for (const path of ["/home/me/game.prg", "C:\\game\\game.prg", "C:/game/game.prg", "\\\\server\\share\\game.prg"]) {
-    assert.throws(() => refuseAbsoluteInFile(path, "start.program", fail), refusal("invalid-input", /^start\.program: give the path relative to the project folder, so the file works in each copy of the project/), path);
+    assert.throws(() => refuseAbsoluteInFile(path, "start.program", fail), failsWith("invalid-input", /^start\.program: give the path relative to the project folder, so the file works in each copy of the project/), path);
   }
 });
 
@@ -122,7 +118,7 @@ test("a folder with projects below it refuses and lists them; a plain folder is 
     mkdirSync(join(workspace, "node_modules", "x", ".c64-re-tools"), { recursive: true });
     assert.throws(
       () => findProject(workspace),
-      refusal("invalid-input", new RegExp(`These folders below it are projects: hover-bovver, ${join("more", "boulder-dash").replaceAll("\\", "\\\\")}\\. Give --project <folder>`)),
+      failsWith("invalid-input", new RegExp(`These folders below it are projects: hover-bovver, ${join("more", "boulder-dash").replaceAll("\\", "\\\\")}\\. Give --project <folder>`)),
     );
 
     const plain = join(home, "plain");
@@ -154,11 +150,11 @@ test("a named project must be a folder, not the home folder and not inside anoth
     writeFileSync(join(workspace, "file"), "x");
     assert.equal(namedProject("new", workspace), join(workspace, "new"));
     assert.equal(namedProject(join(workspace, "game"), "/"), join(workspace, "game"));
-    assert.throws(() => namedProject("missing", workspace), refusal("not-found", /There is no folder missing/));
-    assert.throws(() => namedProject("file", workspace), refusal("invalid-input", /is not a folder/));
-    assert.throws(() => namedProject(home, workspace), refusal("invalid-input", /home folder/));
-    for (const top of [parse(home).root, dirname(home)]) assert.throws(() => namedProject(top, workspace), refusal("invalid-input", /is the root of a file system or a folder above the home folder/), top);
-    assert.throws(() => namedProject(join("game", "src"), workspace), refusal("invalid-input", /inside the project game\. Give that project folder/));
+    assert.throws(() => namedProject("missing", workspace), failsWith("not-found", /There is no folder missing/));
+    assert.throws(() => namedProject("file", workspace), failsWith("invalid-input", /is not a folder/));
+    assert.throws(() => namedProject(home, workspace), failsWith("invalid-input", /home folder/));
+    for (const top of [parse(home).root, dirname(home)]) assert.throws(() => namedProject(top, workspace), failsWith("invalid-input", /is the root of a file system or a folder above the home folder/), top);
+    assert.throws(() => namedProject(join("game", "src"), workspace), failsWith("invalid-input", /inside the project game\. Give that project folder/));
     // A project inside a project is a project of its own.
     mkdirSync(join(workspace, "game", "disk2", ".c64-re-tools"), { recursive: true });
     assert.equal(namedProject(join("game", "disk2"), workspace), join(workspace, "game", "disk2"));
@@ -176,16 +172,16 @@ test("a new project folder is new or empty, outside the current project, and in 
     writeFileSync(join(workspace, "file"), "x");
     assert.deepEqual(newProjectFolder("../new", game), { root: join(workspace, "new"), zip: join(workspace, "new.zip") });
     assert.equal(newProjectFolder(join(workspace, "empty"), game).root, join(workspace, "empty"));
-    assert.throws(() => newProjectFolder("out", game), refusal("invalid-input", /inside the project .*Give a folder outside it, for example \.\.\/out/));
-    assert.throws(() => newProjectFolder(".", game), refusal("invalid-input", /inside the project/));
-    assert.throws(() => newProjectFolder("..", game), refusal("invalid-input", /holds the project/));
-    assert.throws(() => newProjectFolder("../full", game), refusal("conflict", /is not empty/));
-    assert.throws(() => newProjectFolder("../file", game), refusal("invalid-input", /is not a folder/));
-    assert.throws(() => newProjectFolder(home, game), refusal("invalid-input", /home folder/));
+    assert.throws(() => newProjectFolder("out", game), failsWith("invalid-input", /inside the project .*Give a folder outside it, for example \.\.\/out/));
+    assert.throws(() => newProjectFolder(".", game), failsWith("invalid-input", /inside the project/));
+    assert.throws(() => newProjectFolder("..", game), failsWith("invalid-input", /holds the project/));
+    assert.throws(() => newProjectFolder("../full", game), failsWith("conflict", /is not empty/));
+    assert.throws(() => newProjectFolder("../file", game), failsWith("invalid-input", /is not a folder/));
+    assert.throws(() => newProjectFolder(home, game), failsWith("invalid-input", /home folder/));
     mkdirSync(join(workspace, "other", ".c64-re-tools"), { recursive: true });
-    assert.throws(() => newProjectFolder("../other/inner", game), refusal("invalid-input", /is inside the project .*other/));
+    assert.throws(() => newProjectFolder("../other/inner", game), failsWith("invalid-input", /is inside the project .*other/));
     writeFileSync(join(workspace, "done.zip"), "x");
-    assert.throws(() => newProjectFolder("../done", game), refusal("conflict", /done\.zip exists/));
+    assert.throws(() => newProjectFolder("../done", game), failsWith("conflict", /done\.zip exists/));
   });
 });
 
@@ -271,8 +267,8 @@ test("in a group, the lookup refuses a folder that is no project, a group folder
     symlinkSync(join(repository, "other.prg"), join(game, "v2", "outside-link"));
 
     // A folder of the group that is no project: a write there would make it a project of the group.
-    assert.throws(() => findProject(join(game, "docs", "pages")), refusal("invalid-input", /docs\/pages is in the group folder .*fist, and it is not a project folder\. The projects of the group are \.\.\/\.\.\/v1, \.\.\/\.\.\/v2\. Give --project <folder> with one of them\. To make this folder a new project of the group, give the folder itself: \.$/));
-    assert.throws(() => findProject(join(game, "v3")), refusal("invalid-input", /The projects of the group are \.\.\/v1, \.\.\/v2/));
+    assert.throws(() => findProject(join(game, "docs", "pages")), failsWith("invalid-input", /docs\/pages is in the group folder .*fist, and it is not a project folder\. The projects of the group are \.\.\/\.\.\/v1, \.\.\/\.\.\/v2\. Give --project <folder> with one of them\. To make this folder a new project of the group, give the folder itself: \.$/));
+    assert.throws(() => findProject(join(game, "v3")), failsWith("invalid-input", /The projects of the group are \.\.\/v1, \.\.\/v2/));
     assert.equal(findProject(join(game, "v1")), join(game, "v1"));
 
     // A read of a version reaches the group folder; a write does not.
@@ -309,13 +305,13 @@ test("the project of a file of an MCP tool is the project at or above it by the 
     try {
       // The projects below the folder of the file name the remedy when the agent started there.
       process.chdir(games);
-      assert.throws(() => fileProject(join(games, "notes.bin"), "write"), refusal("invalid-input", /games, and it is not a project folder\. These folders below it are projects: bruce, fist\. Give a file in one of them\.$/));
+      assert.throws(() => fileProject(join(games, "notes.bin"), "write"), failsWith("invalid-input", /games, and it is not a project folder\. These folders below it are projects: bruce, fist\. Give a file in one of them\.$/));
     } finally {
       process.chdir(saved);
     }
     // Elsewhere the refusal searches no folder below.
-    assert.throws(() => fileProject(join(games, "notes.bin"), "write"), refusal("invalid-input", /notes\.bin is not in a project folder\./));
-    assert.throws(() => fileProject(join(home, "x.bin"), "write"), refusal("invalid-input", /x\.bin is not in a project folder\. Give a file in a folder that has \.c64-re-tools\/, or start the agent in a project folder\.$/));
+    assert.throws(() => fileProject(join(games, "notes.bin"), "write"), failsWith("invalid-input", /notes\.bin is not in a project folder\./));
+    assert.throws(() => fileProject(join(home, "x.bin"), "write"), failsWith("invalid-input", /x\.bin is not in a project folder\. Give a file in a folder that has \.c64-re-tools\/, or start the agent in a project folder\.$/));
   });
 });
 
@@ -331,7 +327,7 @@ test("for an MCP tool, a folder without .c64-re-tools/ is a project only in the 
     const workspace = join(home, "workspace");
     for (const name of ["a", "b"]) mkdirSync(join(workspace, name, ".c64-re-tools"), { recursive: true });
     mkdirSync(join(workspace, "notes"));
-    const notInProject = refusal("invalid-input", /is not in a project folder\. A project folder has \.c64-re-tools\//);
+    const notInProject = failsWith("invalid-input", /is not in a project folder\. A project folder has \.c64-re-tools\//);
     const saved = process.cwd();
     try {
       process.chdir(start);
@@ -383,7 +379,7 @@ test("an MCP tool reads in the group folder of a project, and writes only in a p
     const root = fileProject(join(game, "shared", "game.prg"), "read");
     assert.equal(resolveReadFile(join(game, "shared", "game.prg"), root), realpathSync(join(game, "shared", "game.prg")));
     assert.equal(fileProject(join(game, "notes.prg"), "read"), join(game, "v1"));
-    assert.throws(() => fileProject(join(game, "shared", "out.bin"), "write"), refusal("invalid-input", /is in the group folder .*fist, and not in a project of the group\. The projects of the group are \.\.\/v1, \.\.\/v2\. Give a file in one of them\.$/));
+    assert.throws(() => fileProject(join(game, "shared", "out.bin"), "write"), failsWith("invalid-input", /is in the group folder .*fist, and not in a project of the group\. The projects of the group are \.\.\/v1, \.\.\/v2\. Give a file in one of them\.$/));
   });
 });
 
@@ -395,11 +391,11 @@ test("the home folder through a symbolic link is the home folder: a server that 
     symlinkSync(real, linked);
     process.env.HOME = linked;
     process.env.USERPROFILE = linked;
-    assert.throws(() => findProject(real), refusal("invalid-input", /^The home folder is not a project folder/));
+    assert.throws(() => findProject(real), failsWith("invalid-input", /^The home folder is not a project folder/));
     const saved = process.cwd();
     try {
       process.chdir(real);
-      assert.throws(() => fileProject(join(linked, ".ssh", "authorized_keys"), "write"), refusal("invalid-input", /is not in a project folder/));
+      assert.throws(() => fileProject(join(linked, ".ssh", "authorized_keys"), "write"), failsWith("invalid-input", /is not in a project folder/));
     } finally {
       process.chdir(saved);
     }
@@ -409,6 +405,6 @@ test("the home folder through a symbolic link is the home folder: a server that 
 test("a folder of the path of an MCP file that the file system refuses is a refusal that names the file", { skip: process.platform === "win32" ? "symbolic links need extra rights on Windows" : false }, () => {
   withHome((home) => {
     symlinkSync(join(home, "loop"), join(home, "loop"));
-    assert.throws(() => fileProject(join(home, "loop", "x.bin"), "read"), refusal("invalid-input", /x\.bin cannot be reached: the file system refuses a folder of its path \(ELOOP\)/));
+    assert.throws(() => fileProject(join(home, "loop", "x.bin"), "read"), failsWith("invalid-input", /x\.bin cannot be reached: the file system refuses a folder of its path \(ELOOP\)/));
   });
 });
