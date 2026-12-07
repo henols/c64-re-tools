@@ -20,7 +20,7 @@
     }
   },
   "dependsOn": {
-    "ghcr.io/devcontainers/features/node:1": { "version": "24" }
+    "ghcr.io/devcontainers/features/node:1": { "version": "22" }
   },
   "onCreateCommand": "/usr/local/share/c64-re-tools/project.sh install",
   "postStartCommand": "/usr/local/share/c64-re-tools/project.sh update"

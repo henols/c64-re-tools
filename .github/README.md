@@ -49,7 +49,7 @@ MCP server, and it runs ACME, DXA, the decompiler, Exomizer and c64run through i
 
 ### Host
 
-You need Node.js 24 or newer and VICE 3.9 or later (`x64sc`, `c1541`, `petcat`)
+You need Node.js 22.18 or newer and VICE 3.9 or later (`x64sc`, `c1541`, `petcat`)
 with its ROM files. Use the latest VICE release.
 
 VICE 3.10 and older have a joystick and keyboard flaw (VICE bug #2202). The
