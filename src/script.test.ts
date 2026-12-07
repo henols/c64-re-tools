@@ -9,8 +9,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
-import { isRefusal } from "./errors.ts";
-import { useProject } from "./project.ts";
+import { isRefusal } from "@henols/c64-core/errors.ts";
+import { useProject } from "@henols/c64-core/project.ts";
 import { CONVENTIONS, listed, parseCall, pickFields, shellWord, takeFields, takeProject, UsageError } from "./script.ts";
 import { DEMO } from "./script.testkit.ts";
 

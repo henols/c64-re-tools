@@ -12,10 +12,10 @@ import { after, test } from "node:test";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
-import { readPng } from "../../../src/graphics.testkit.ts";
-import { checkViceStarts } from "../../../src/host/vice/process.ts";
+import { readPng } from "@henols/c64-core/graphics.testkit.ts";
+import { checkViceStarts } from "@henols/vice-host/vice/process.ts";
 import { viceFlaws } from "../../../src/native/discover.ts";
-import { ProcessSupervisor } from "../../../src/native/processes.ts";
+import { ProcessSupervisor } from "@henols/c64-core/native/processes.ts";
 import { FRAMES_SEEN, joystickCounterPrg, LEFT_SEEN } from "../../fixtures/prg/joystick-counter.ts";
 import { startMcp } from "../../kit.ts";
 import { liveEnv, liveSkip, startHost, stopHosts } from "./live.ts";

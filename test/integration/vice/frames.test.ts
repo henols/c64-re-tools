@@ -5,10 +5,10 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 
-import { ProcessSupervisor } from "../../../src/native/processes.ts";
-import { launchVice, type ViceProcess } from "../../../src/host/vice/process.ts";
-import { ViceSession } from "../../../src/host/vice/session.ts";
-import type { VideoStandard } from "../../../src/protocol/messages.ts";
+import { ProcessSupervisor } from "@henols/c64-core/native/processes.ts";
+import { launchVice, type ViceProcess } from "@henols/vice-host/vice/process.ts";
+import { ViceSession } from "@henols/vice-host/vice/session.ts";
+import type { VideoStandard } from "@henols/c64-core/protocol/messages.ts";
 import { liveEnv, liveLog, liveSkip } from "./live.ts";
 
 // $c000: SEI ; LDX #$00 ; $c003: INX ; STX $c100 ; CPX #$0a ; BNE $c003 ; $c00b: JMP $c00b

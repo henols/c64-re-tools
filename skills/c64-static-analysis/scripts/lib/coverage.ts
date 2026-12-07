@@ -4,7 +4,7 @@
 
 import type { DatabaseSync } from "node:sqlite";
 
-import { type AddressRange, COVERAGE, inRanges } from "#src/c64.ts";
+import { type AddressRange, COVERAGE, inRanges } from "@henols/c64-core/c64.ts";
 import type { RefusedSeed, RefusedSeedReason } from "#src/native/types.ts";
 import { listReferences, listRegions, type RegionRow } from "#src/knowledge/read.ts";
 import { CODE_REGION_TYPES, DEFAULT_SPACE, INSTRUCTION_REGION_TYPES, isAnalyzer, isSemantic, type Analyzer, type Space } from "#src/knowledge/schema.ts";

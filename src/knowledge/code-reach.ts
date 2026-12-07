@@ -15,8 +15,8 @@
 
 import type { DatabaseSync } from "node:sqlite";
 
-import { type AddressRange, COVERAGE, inRanges, mergeRanges, pointerTableEntries, POINTER_TABLE_TYPES, type PointerTableType, rangesOverlap, subtract } from "../c64.ts";
-import { OPCODES } from "../opcodes.ts";
+import { type AddressRange, COVERAGE, inRanges, mergeRanges, pointerTableEntries, POINTER_TABLE_TYPES, type PointerTableType, rangesOverlap, subtract } from "@henols/c64-core/c64.ts";
+import { OPCODES } from "@henols/c64-core/opcodes.ts";
 import { programCoverage, requireProgram, type ProgramImage } from "./program.ts";
 import { currentStartScreen, listAnalyzerNames, listOperands, listPatches, listReferences, listRegions, listSymbols, type OperandRow, type PatchRow, type ReferenceRow, type RegionRow, type StartScreenRow, type SymbolRow } from "./read.ts";
 import { DEFAULT_SPACE, INSTRUCTION_REGION_TYPES, isSemantic, type RegionType, type Space } from "./schema.ts";

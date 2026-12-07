@@ -12,8 +12,8 @@ import { after, test } from "node:test";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
-import { startHostServer, type HostServer, type ViceSessionFactory } from "../../../src/host/server.ts";
-import { freePort } from "../../../src/host/vice/process.ts";
+import { startHostServer, type HostServer, type ViceSessionFactory } from "@henols/vice-host/server.ts";
+import { freePort } from "@henols/vice-host/vice/process.ts";
 import { startMcp, waitFor } from "../../kit.ts";
 
 /** Every tool that the MCP server registers. */

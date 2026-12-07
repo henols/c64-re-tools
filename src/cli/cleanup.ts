@@ -11,7 +11,7 @@ import { existsSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from "
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
-import { isObject } from "../protocol/messages.ts";
+import { isObject } from "@henols/c64-core/protocol/messages.ts";
 
 const PLUGIN_ID = "c64-re-tools";
 

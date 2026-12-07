@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { COVERAGE } from "../../src/c64.ts";
+import { COVERAGE } from "@henols/c64-core/c64.ts";
 import { flowFromExecuted, rangeFacts } from "../../skills/c64-static-analysis/scripts/lib/triage.ts";
 
 /** 64 KiB with code placed at addresses, the program from $1000 to $10ff and $1100-$1101. */

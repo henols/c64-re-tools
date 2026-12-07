@@ -7,10 +7,10 @@ import { connect } from "node:net";
 import { join, resolve } from "node:path";
 import { after, test } from "node:test";
 
-import { encodeFrame } from "../../src/protocol/framing.ts";
-import { HOST_PROTOCOL_ID } from "../../src/protocol/messages.ts";
-import { PACKAGE } from "../../src/package.ts";
-import { FrameDecoder } from "../../src/protocol/framing.testkit.ts";
+import { encodeFrame } from "@henols/c64-core/protocol/framing.ts";
+import { HOST_PROTOCOL_ID } from "@henols/c64-core/protocol/messages.ts";
+import { PACKAGE } from "@henols/c64-core/package.ts";
+import { FrameDecoder } from "@henols/c64-core/protocol/framing.testkit.ts";
 import { liveSkip, startHost, stopHosts } from "../integration/vice/live.ts";
 
 // Runs the executable from src/, as Node runs it after an install.
@@ -50,13 +50,13 @@ test("c64-re-tools-host runs in the foreground, serves the protocol and stops on
 });
 
 test("c64-re-tools-host refuses a bad --port", async () => {
-  const host = spawn(process.execPath, [...process.execArgv, "src/host/main.ts", "--port", "seven"], { cwd: root, stdio: "ignore" });
+  const host = spawn(process.execPath, [...process.execArgv, "packages/vice-host/src/main.ts", "--port", "seven"], { cwd: root, stdio: "ignore" });
   const [code] = (await once(host, "exit")) as [number | null];
   assert.equal(code, 2);
 });
 
 test("c64-re-tools-host does not start without VICE and says how to install it", () => {
-  const run = spawnSync(process.execPath, [...process.execArgv, "src/host/main.ts", "--port", "0"], { cwd: root, encoding: "utf8", env: { ...process.env, C64RT_VICE: join(scratch, "no-such-x64sc") } });
+  const run = spawnSync(process.execPath, [...process.execArgv, "packages/vice-host/src/main.ts", "--port", "0"], { cwd: root, encoding: "utf8", env: { ...process.env, C64RT_VICE: join(scratch, "no-such-x64sc") } });
   assert.equal(run.status, 1);
   assert.ok(run.stderr.startsWith(`c64-re-tools-host: ${PACKAGE.name} ${PACKAGE.version} (Node.js `), "the first line names the version");
   assert.match(run.stderr, /C64RT_VICE.*Install VICE/);
@@ -71,7 +71,7 @@ test("c64-re-tools-host does not start when VICE cannot load its ROMs", { skip: 
     "exit 255",
   ].join("\n"));
   chmodSync(brokenVice, 0o755);
-  const run = spawnSync(process.execPath, [...process.execArgv, "src/host/main.ts", "--port", "0"], { cwd: root, encoding: "utf8", env: { ...process.env, C64RT_VICE: brokenVice } });
+  const run = spawnSync(process.execPath, [...process.execArgv, "packages/vice-host/src/main.ts", "--port", "0"], { cwd: root, encoding: "utf8", env: { ...process.env, C64RT_VICE: brokenVice } });
   assert.equal(run.status, 1);
   assert.match(run.stderr, /does not start:\n  C64MEM: Error - Couldn't load kernal ROM/);
   assert.equal(run.stdout, "", "it never listens");

@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { WireFailure } from "../protocol/messages.ts";
+import { WireFailure } from "@henols/c64-core/protocol/messages.ts";
 import { C64RUN_PROTOCOL, C64RunSession, commandLimitMs, parseStatus } from "./c64run.ts";
-import { ProcessSupervisor } from "./processes.ts";
+import { ProcessSupervisor } from "@henols/c64-core/native/processes.ts";
 
 const skip = process.platform === "win32" ? "the stand-in c64run is a shell script" : false;
 const scratch = mkdtempSync(join(tmpdir(), "c64-re-tools-c64run-"));

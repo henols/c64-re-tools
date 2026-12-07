@@ -26,7 +26,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
 import { mcpServerFor } from "../../distribution/package.ts";
 import { ACME, findTool } from "../../src/native/discover.ts";
-import { killTree, signalGroup } from "../../src/native/processes.ts";
+import { killTree, signalGroup } from "@henols/c64-core/native/processes.ts";
 import { liveEnv, liveSkip } from "../integration/vice/live.ts";
 import { readEnvelope } from "../kit.ts";
 

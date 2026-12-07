@@ -10,7 +10,7 @@ import { join, resolve } from "node:path";
 import { after, test } from "node:test";
 
 import { COPIER_LINE } from "../../src/build-name.ts";
-import { COVERAGE } from "../../src/c64.ts";
+import { COVERAGE } from "@henols/c64-core/c64.ts";
 import { withRead, withWrite } from "../../src/knowledge/database.ts";
 import { setImage, startScreenKey } from "../../src/knowledge/program.ts";
 import { currentStartScreen, type StartScreenRow } from "../../src/knowledge/read.ts";
@@ -19,7 +19,7 @@ import { setStartScreen } from "../../src/knowledge/write.ts";
 import { packLoader, settingsLines } from "../../src/loader.ts";
 import { assemble } from "../../src/native/acme.ts";
 import { ACME, EXOMIZER, findTool } from "../../src/native/discover.ts";
-import { localToolContext } from "../../src/native/local.ts";
+import { localToolContext } from "@henols/c64-core/native/local.ts";
 import { packStage, planStage, STAGE_FILE } from "../../src/stage.ts";
 import { START_SCREEN_CODE } from "../../skills/c64-source/scripts/lib/loader.ts";
 import { readEnvelope, seededBytes, type ScriptEnvelope } from "../kit.ts";

@@ -10,10 +10,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, test } from "node:test";
 
-import { COVERAGE } from "../../../src/c64.ts";
-import { ProcessSupervisor } from "../../../src/native/processes.ts";
-import { startHostServer, type HostServer } from "../../../src/host/server.ts";
-import { viceSessionFactory } from "../../../src/host/vice/session.ts";
+import { COVERAGE } from "@henols/c64-core/c64.ts";
+import { ProcessSupervisor } from "@henols/c64-core/native/processes.ts";
+import { startHostServer, type HostServer } from "@henols/vice-host/server.ts";
+import { viceSessionFactory } from "@henols/vice-host/vice/session.ts";
 import { joystickCounterPrg, LEFT_SEEN } from "../../fixtures/prg/joystick-counter.ts";
 import { liveEnv, liveLog, liveSkip } from "./live.ts";
 import { readEnvelope } from "../../kit.ts";

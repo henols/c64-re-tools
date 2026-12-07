@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
 
-import { isAlive, ProcessSupervisor } from "../../../src/native/processes.ts";
+import { isAlive, ProcessSupervisor } from "@henols/c64-core/native/processes.ts";
 import {
   Command,
   decodeBanks,
@@ -16,8 +16,8 @@ import {
   Memspace,
   type MonitorResponse,
   ResponseType,
-} from "../../../src/host/vice/binary-monitor.ts";
-import { launchVice } from "../../../src/host/vice/process.ts";
+} from "@henols/vice-host/vice/binary-monitor.ts";
+import { launchVice } from "@henols/vice-host/vice/process.ts";
 import { waitFor } from "../../kit.ts";
 import { liveEnv, liveLog, liveSkip, viceScratchOf } from "./live.ts";
 

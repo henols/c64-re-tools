@@ -6,8 +6,8 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { after, test } from "node:test";
 
-import { ViceSessionClient } from "../../../src/host-client/vice-session.ts";
-import { isAlive } from "../../../src/native/processes.ts";
+import { ViceSessionClient } from "@henols/vice-mcp/host-client/vice-session.ts";
+import { isAlive } from "@henols/c64-core/native/processes.ts";
 import { waitFor } from "../../kit.ts";
 import { liveSkip, startHost, stopHosts, viceChildren, viceScratchOf } from "./live.ts";
 

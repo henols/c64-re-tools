@@ -4,8 +4,8 @@
 
 import type { DatabaseSync } from "node:sqlite";
 
-import type { AddressRange, ReferenceKind } from "../c64.ts";
-import { Refusal } from "../errors.ts";
+import type { AddressRange, ReferenceKind } from "@henols/c64-core/c64.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
 import { prepare } from "./database.ts";
 import type { OperandSelect } from "./expression.ts";
 import type { HistoryEntry } from "./history.ts";

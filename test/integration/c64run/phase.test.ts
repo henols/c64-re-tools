@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 import { C64RunSession, PAL_FRAME_CYCLES } from "../../../src/native/c64run.ts";
 import { C64RUN, findTool } from "../../../src/native/discover.ts";
-import { localToolContext } from "../../../src/native/local.ts";
+import { localToolContext } from "@henols/c64-core/native/local.ts";
 
 let skip: string | false = false;
 try {

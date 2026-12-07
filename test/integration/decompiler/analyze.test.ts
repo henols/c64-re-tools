@@ -5,9 +5,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { analyze } from "../../../src/native/decompiler/analyze.ts";
-import { ProcessSupervisor } from "../../../src/native/processes.ts";
+import { ProcessSupervisor } from "@henols/c64-core/native/processes.ts";
 import type { DecompilerParams } from "../../../src/native/types.ts";
-import { WireFailure } from "../../../src/protocol/messages.ts";
+import { WireFailure } from "@henols/c64-core/protocol/messages.ts";
 import { analysisSubjectPrg, MAIN, MAIN_LOOP, RESULT, ROUTINE, TABLE_END, TABLE_START } from "../../fixtures/prg/analysis-subject.ts";
 
 const supervisor = new ProcessSupervisor();

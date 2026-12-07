@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { Refusal } from "../errors.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
 import { checkExpression, evaluate, identifiers, operandText, replaceIdentifiers } from "./expression.ts";
 
 const SYMBOLS: Record<string, number> = { sprite_bank: 0x3000, VICSCN: 0x0400, COLOR_RAM: 0xd800, charset: 0x2000, irq_handler: 0x80c0, a: 0x3000 };

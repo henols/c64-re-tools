@@ -2,9 +2,9 @@
 // process through runScript for the envelope, and through parseCall for the
 // command line.
 
-import { WireFailure } from "./protocol/messages.ts";
-import { Refusal } from "./errors.ts";
-import { projectRoot } from "./project.ts";
+import { WireFailure } from "@henols/c64-core/protocol/messages.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
+import { projectRoot } from "@henols/c64-core/project.ts";
 import { listed, OPTIONS, reply, UsageError, type ScriptSpec } from "./script.ts";
 
 /** `names` knows main_loop at $0810 in c64 and $0300 in drive8. */

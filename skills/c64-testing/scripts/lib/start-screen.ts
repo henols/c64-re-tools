@@ -6,9 +6,9 @@
 // start screen itself: then the program stays at its start screen. The replay
 // core goes past the start screen in recording.ts.
 
-import { formatC64Address } from "#src/c64.ts";
-import { stepLocations as actionStepLocations, type ActionStep, type Location } from "#src/host-client/steps.ts";
-import type { ViceSessionClient } from "#src/host-client/vice-session.ts";
+import { formatC64Address } from "@henols/c64-core/c64.ts";
+import { stepLocations as actionStepLocations, type ActionStep, type Location } from "@henols/vice-mcp/host-client/steps.ts";
+import type { ViceSessionClient } from "@henols/vice-mcp/host-client/vice-session.ts";
 import { startScreenLabels } from "#src/knowledge/start-screen.ts";
 import type { RunStep } from "./runs.ts";
 import type { Step } from "./scenario.ts";

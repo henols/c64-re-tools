@@ -5,10 +5,10 @@
 
 import type { DatabaseSync } from "node:sqlite";
 
-import { COVERAGE, coverageEntries, coverageSeedKinds, dxaFallThrough, executedStarts, formatC64Address, formatC64Byte, formatC64RangeFields, inRanges, prgRange, rangesOverlap, romOnlyRanges } from "#src/c64.ts";
-import { isRefusal, Refusal } from "#src/errors.ts";
-import { WireFailure } from "#src/host-client/tools.ts";
-import { writeReported } from "#src/host-client/transfer.ts";
+import { COVERAGE, coverageEntries, coverageSeedKinds, dxaFallThrough, executedStarts, formatC64Address, formatC64Byte, formatC64RangeFields, inRanges, prgRange, rangesOverlap, romOnlyRanges } from "@henols/c64-core/c64.ts";
+import { isRefusal, Refusal } from "@henols/c64-core/errors.ts";
+import { WireFailure } from "@henols/vice-mcp/host-client/tools.ts";
+import { writeReported } from "@henols/vice-mcp/host-client/transfer.ts";
 import { knowledgeNames } from "#src/knowledge/names.ts";
 import { analyze as analyzeWithDxa } from "#src/native/dxa.ts";
 import { analyze as analyzeWithDecompiler } from "#src/native/decompiler/analyze.ts";

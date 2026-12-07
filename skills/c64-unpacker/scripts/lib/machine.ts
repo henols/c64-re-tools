@@ -5,16 +5,16 @@
 import { readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { type AddressRange, formatC64Address, hexWord, prgOf, spriteData, spritePointer, vicScreenMemory } from "#src/c64.ts";
-import { resetToReady } from "#src/host-client/entry-state.ts";
-import { writeRefusal, writeReported, type Written } from "#src/host-client/transfer.ts";
-import { isRefusal } from "#src/errors.ts";
-import { MAX_WATCH_SIZE, WireFailure } from "#src/host-client/tools.ts";
-import { lastOpcode, readMemoryInParts, type ViceSessionClient } from "#src/host-client/vice-session.ts";
+import { type AddressRange, formatC64Address, hexWord, prgOf, spriteData, spritePointer, vicScreenMemory } from "@henols/c64-core/c64.ts";
+import { resetToReady } from "@henols/vice-mcp/host-client/entry-state.ts";
+import { writeRefusal, writeReported, type Written } from "@henols/vice-mcp/host-client/transfer.ts";
+import { isRefusal } from "@henols/c64-core/errors.ts";
+import { MAX_WATCH_SIZE, WireFailure } from "@henols/vice-mcp/host-client/tools.ts";
+import { lastOpcode, readMemoryInParts, type ViceSessionClient } from "@henols/vice-mcp/host-client/vice-session.ts";
 import { startScreenRanges } from "#src/knowledge/read.ts";
 import { sha256 } from "#src/knowledge/text.ts";
-import { isStore } from "#src/opcodes.ts";
-import { projectRelative, projectRoot, resolveProjectPath } from "#src/project.ts";
+import { isStore } from "@henols/c64-core/opcodes.ts";
+import { projectRelative, projectRoot, resolveProjectPath } from "@henols/c64-core/project.ts";
 
 type Registers = Awaited<ReturnType<ViceSessionClient["registersGet"]>>;
 

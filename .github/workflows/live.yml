@@ -132,7 +132,7 @@ jobs:
         run: |
           # --test-force-exit ends a file once its tests are done, so a teardown that hangs cannot lose the log;
           # the slow-stop lines and the next step still show it.
-          if [ -n "$FILES" ]; then node --test --test-concurrency=1 --test-force-exit $FILES; else node --test --test-concurrency=1 --test-force-exit "src/**/*.test.ts" "test/**/*.test.ts"; fi
+          if [ -n "$FILES" ]; then node --test --test-concurrency=1 --test-force-exit $FILES; else node --test --test-concurrency=1 --test-force-exit "src/**/*.test.ts" "packages/*/src/**/*.test.ts" "test/**/*.test.ts"; fi
 
       - name: Processes left behind
         if: always()

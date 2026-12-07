@@ -3,10 +3,10 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
-import { WireFailure } from "../../../src/protocol/messages.ts";
-import { ProcessSupervisor } from "../../../src/native/processes.ts";
-import { viceSessionFactory } from "../../../src/host/vice/session.ts";
-import type { ViceSessionHandle } from "../../../src/host/server.ts";
+import { WireFailure } from "@henols/c64-core/protocol/messages.ts";
+import { ProcessSupervisor } from "@henols/c64-core/native/processes.ts";
+import { viceSessionFactory } from "@henols/vice-host/vice/session.ts";
+import type { ViceSessionHandle } from "@henols/vice-host/server.ts";
 import { liveEnv, liveLog, liveSkip } from "./live.ts";
 
 let session: ViceSessionHandle;

@@ -10,9 +10,9 @@ import { readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "no
 import type { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 
-import { hexWord } from "../c64.ts";
-import { Refusal } from "../errors.ts";
-import { CET_OFFSET_MS, isoCet } from "../time.ts";
+import { hexWord } from "@henols/c64-core/c64.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
+import { CET_OFFSET_MS, isoCet } from "@henols/c64-core/time.ts";
 import { spaceOrder } from "./schema.ts";
 
 /** The value of "no revision": empty knowledge. It sorts before every revision id. */

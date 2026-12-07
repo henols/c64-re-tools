@@ -6,10 +6,10 @@
 
 import { createInterface } from "node:readline";
 
-import { WireFailure } from "../protocol/messages.ts";
+import { WireFailure } from "@henols/c64-core/protocol/messages.ts";
 import { C64RUN, findTool, INSTALL_STEPS } from "./discover.ts";
-import type { SupervisedProcess } from "./processes.ts";
-import type { ToolContext } from "./run.ts";
+import type { SupervisedProcess } from "@henols/c64-core/native/processes.ts";
+import type { ToolContext } from "@henols/c64-core/native/run.ts";
 
 /** The command protocol that this module speaks; c64run --version and version name it. */
 export const C64RUN_PROTOCOL = 8;

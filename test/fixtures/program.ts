@@ -1,7 +1,7 @@
 // Puts a program and coverage into the knowledge of a test project, as
 // knowledge.ts image and coverage do, without a script run.
 
-import { prgRange } from "../../src/c64.ts";
+import { prgRange } from "@henols/c64-core/c64.ts";
 import { withWrite } from "../../src/knowledge/database.ts";
 import { addCoverage, setImage, type ImageRequest } from "../../src/knowledge/program.ts";
 

@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { formatC64Address } from "../c64.ts";
-import { Refusal } from "../errors.ts";
+import { formatC64Address } from "@henols/c64-core/c64.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
 import { openForWrite, transaction } from "./database.ts";
 import { memoryRows, releaseImage, setImage } from "./program.ts";
 import { at, commentsAt, currentRevision, currentStartScreen, listMacroUses, listModules, listPatches, listSwitches, switchNamed, listSuppressions, listSymbols, macroNamed, moduleAt, operandAt, referencesFrom, referencesTo, regionsOverlapping, symbolAt } from "./read.ts";

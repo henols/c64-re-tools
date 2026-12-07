@@ -10,12 +10,12 @@
 // the knowledge; c64-assembler builds it for other switch values, with the
 // bytes of the stage from start_screen_stage.asm of the source.
 
-import { type AddressRange, formatC64Address, formatC64Byte, formatC64Range, hexWord, mergeRanges, rangesOverlap, subtract } from "./c64.ts";
-import { Refusal } from "./errors.ts";
+import { type AddressRange, formatC64Address, formatC64Byte, formatC64Range, hexWord, mergeRanges, rangesOverlap, subtract } from "@henols/c64-core/c64.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
 import type { StartScreenRow } from "./knowledge/read.ts";
 import { START_SCREEN_CONTINUE, START_SCREEN_FILE, START_SCREEN_WAIT, startScreenPlan, startScreenValues, type StartScreenPlan } from "./knowledge/start-screen.ts";
 import { largestFree, packParts, type PackedLoader, placePieces } from "./loader.ts";
-import type { ToolContext } from "./native/run.ts";
+import type { ToolContext } from "@henols/c64-core/native/run.ts";
 import { type AssembledSymbol, requiredLabel, symbolValues } from "./native/types.ts";
 
 /** Bytes at an address. */

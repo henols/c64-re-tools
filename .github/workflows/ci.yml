@@ -79,19 +79,25 @@ jobs:
       # published, so only its warning counts.
       - name: Check that npm publishes package.json unchanged
         run: |
-          npm publish --dry-run --access public --tag next > "$RUNNER_TEMP/publish.log" 2>&1 || true
-          if grep -q auto-corrected "$RUNNER_TEMP/publish.log"; then cat "$RUNNER_TEMP/publish.log"; exit 1; fi
+          for directory in packages/core packages/vice-host packages/vice-mcp .; do
+            (cd "$directory" && npm publish --dry-run --access public --tag next > "$RUNNER_TEMP/publish.log" 2>&1 || true)
+            if grep -q auto-corrected "$RUNNER_TEMP/publish.log"; then cat "$RUNNER_TEMP/publish.log"; exit 1; fi
+          done
 
-      # The install route: the packed package through npx, as users run
-      # the published one. No build, no links.
+      # The install route: the packed packages through npx, as users run
+      # the published ones. No build, no links. The packages name each other
+      # with the version of the release, so the pack sets a version first and
+      # npx gets every tarball.
       - name: Run the packed programs through npx and install the skills
         run: |
-          npm pack --pack-destination "$RUNNER_TEMP"
-          package="--package=$(ls "$RUNNER_TEMP"/*.tgz)"
-          for program in c64-re-tools c64-re-tools-mcp c64-re-tools-host; do npx -y "$package" "$program" --help > /dev/null; done
+          node distribution/version.ts set 0.0.1-ci
+          for directory in packages/core packages/vice-host packages/vice-mcp .; do (cd "$directory" && npm pack --pack-destination "$RUNNER_TEMP"); done
+          set --
+          for tarball in "$RUNNER_TEMP"/*.tgz; do set -- "$@" "--package=$tarball"; done
+          for program in c64-re-tools c64-re-tools-mcp c64-re-tools-host vice-mcp vice-host; do npx -y "$@" "$program" --help > /dev/null; done
           mkdir "$RUNNER_TEMP/project"
           cd "$RUNNER_TEMP/project"
-          npx -y "$package" c64-re-tools install --target claude
+          npx -y "$@" c64-re-tools install --target claude
           test -f .claude/skills/emulator/SKILL.md
           test -f .claude/skills/c64-memory-map/scripts/memory-map.ts
           test -f .claude/skills/c64-memory-map/package.json
@@ -232,11 +238,15 @@ jobs:
         run: |
           node distribution/version.ts tag "$GITHUB_REF_NAME"
           version="${{ needs.tested.outputs.version }}"
-          if [ "$(npm view "@henols/c64-re-tools@$version" version 2>/dev/null)" = "$version" ]; then
-            echo "@henols/c64-re-tools@$version is on npm already."
-          else
-            npm publish --provenance --access public --tag "${{ needs.tested.outputs.channel }}"
-          fi
+          # The packages first: the root package depends on them.
+          for directory in packages/core packages/vice-host packages/vice-mcp .; do
+            name="$(node -p "require('./$directory/package.json').name")"
+            if [ "$(npm view "$name@$version" version 2>/dev/null)" = "$version" ]; then
+              echo "$name@$version is on npm already."
+            else
+              (cd "$directory" && npm publish --provenance --access public --tag "${{ needs.tested.outputs.channel }}")
+            fi
+          done
 
   github-release:
     needs: [tested, publish]

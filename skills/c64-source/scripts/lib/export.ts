@@ -8,9 +8,9 @@
 // it and nothing that stays names it. Without coverage nothing becomes free by
 // itself.
 
-import { type AddressRange, c64AddressOf, formatC64Address, formatC64Range, hexWord, inRanges, mergeRanges, POINTER_TABLE_TYPES, rangesOverlap } from "#src/c64.ts";
+import { type AddressRange, c64AddressOf, formatC64Address, formatC64Range, hexWord, inRanges, mergeRanges, POINTER_TABLE_TYPES, rangesOverlap } from "@henols/c64-core/c64.ts";
 import { symbolsPath } from "#src/build-name.ts";
-import { Refusal } from "#src/errors.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
 import { codeReach, type CodeReachInput, isTable, RAM_ACCESS } from "#src/knowledge/code-reach.ts";
 import type { UnresolvedFlow } from "#src/knowledge/separate.ts";
 import { INSTRUCTION_REGION_TYPES, type RegionType } from "#src/knowledge/schema.ts";

@@ -5,7 +5,7 @@
 
 import { crc32, deflateRawSync } from "node:zlib";
 
-import { Refusal } from "./errors.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
 
 export interface ZipEntry {
   /** The path in the archive, with / between the parts. */

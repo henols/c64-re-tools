@@ -19,14 +19,14 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { COPIER_LINE } from "#src/build-name.ts";
-import { type AddressRange, formatC64Address, formatC64Byte, formatC64Range, rangesOverlap, subtract, underRom } from "#src/c64.ts";
-import { Refusal } from "#src/errors.ts";
-import { parseEntryState } from "#src/host-client/entry-state.ts";
+import { type AddressRange, formatC64Address, formatC64Byte, formatC64Range, rangesOverlap, subtract, underRom } from "@henols/c64-core/c64.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
+import { parseEntryState } from "@henols/vice-mcp/host-client/entry-state.ts";
 import { startScreenRanges, type StartScreenRow } from "#src/knowledge/read.ts";
 import { capturedColourRam, LOADER_JUMP, START_SCREEN_FILE, startScreenPlan, startScreenValues, type StartScreenPlan } from "#src/knowledge/start-screen.ts";
 import { blockLabel, COPIER_SOURCE, largestFree, type Piece, placePieces, settingsLines } from "#src/loader.ts";
 import { romUseOfPort } from "#src/platform.ts";
-import { WireFailure } from "#src/host-client/tools.ts";
+import { WireFailure } from "@henols/vice-mcp/host-client/tools.ts";
 
 export interface EntryState {
   pc: number;

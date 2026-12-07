@@ -3,9 +3,9 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
-import { ProcessSupervisor } from "../../../src/native/processes.ts";
-import type { ViceSessionHandle } from "../../../src/host/server.ts";
-import { viceSessionFactory } from "../../../src/host/vice/session.ts";
+import { ProcessSupervisor } from "@henols/c64-core/native/processes.ts";
+import type { ViceSessionHandle } from "@henols/vice-host/server.ts";
+import { viceSessionFactory } from "@henols/vice-host/vice/session.ts";
 import { liveEnv, liveLog, liveSkip } from "./live.ts";
 
 // $c000: SEI ; LDX #$00 ; $c003: INX ; $c004: STX $c100 ; $c007: CPX #$0a ; BNE $c003 ; $c00b: JMP $c00b

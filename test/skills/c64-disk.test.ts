@@ -9,11 +9,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, test } from "node:test";
 
-import { ProcessSupervisor } from "../../src/native/processes.ts";
-import { startHostServer, type HostServer } from "../../src/host/server.ts";
+import { ProcessSupervisor } from "@henols/c64-core/native/processes.ts";
+import { startHostServer, type HostServer } from "@henols/vice-host/server.ts";
 import { C1541, findTool } from "../../src/native/discover.ts";
-import { createToolDispatcher } from "../../src/host/tools/index.ts";
-import { WireFailure } from "../../src/protocol/messages.ts";
+import { createToolDispatcher } from "@henols/vice-host/tools/index.ts";
+import { WireFailure } from "@henols/c64-core/protocol/messages.ts";
 import { buildD64, offsetOf } from "../fixtures/d64.ts";
 import { borderLoopPrg } from "../fixtures/prg/border-loop.ts";
 import { readEnvelope, type ScriptEnvelope } from "../kit.ts";

@@ -7,10 +7,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, test } from "node:test";
 
-import { readProjectTree } from "../../../src/host-client/transfer.ts";
+import { readProjectTree } from "@henols/vice-mcp/host-client/transfer.ts";
 import { assemble } from "../../../src/native/acme.ts";
 import { ACME, findTool } from "../../../src/native/discover.ts";
-import { ProcessSupervisor } from "../../../src/native/processes.ts";
+import { ProcessSupervisor } from "@henols/c64-core/native/processes.ts";
 import type { AcmeParams } from "../../../src/native/types.ts";
 
 let acmeSkip: string | false = false;

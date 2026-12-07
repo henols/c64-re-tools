@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { assemble } from "../../src/native/acme.ts";
 import { ACME, findTool } from "../../src/native/discover.ts";
-import { localToolContext } from "../../src/native/local.ts";
+import { localToolContext } from "@henols/c64-core/native/local.ts";
 import { imageReader } from "../../skills/c64-static-analysis/scripts/lib/coverage.ts";
 import { CATALOGUE, findMacroUses } from "../../skills/c64-static-analysis/scripts/lib/macros.ts";
 

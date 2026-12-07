@@ -6,11 +6,11 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { formatC64Address } from "../c64.ts";
-import { WireFailure } from "../protocol/messages.ts";
+import { formatC64Address } from "@henols/c64-core/c64.ts";
+import { WireFailure } from "@henols/c64-core/protocol/messages.ts";
 import { EXOMIZER, findTool } from "./discover.ts";
-import { outputTail, runToolOrFail, type ToolContext } from "./run.ts";
-import { Workspace } from "./staging.ts";
+import { outputTail, runToolOrFail, type ToolContext } from "@henols/c64-core/native/run.ts";
+import { Workspace } from "@henols/c64-core/native/staging.ts";
 
 /** A full 64 KiB program with all optimization passes can take minutes. */
 const TIMEOUT_MS = 600_000;

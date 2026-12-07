@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { WireFailure } from "../protocol/messages.ts";
+import { WireFailure } from "@henols/c64-core/protocol/messages.ts";
 import { ACME, environmentValue, findOnPath, findTool, INSTALL_STEPS, pathSuffixes } from "./discover.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "c64-re-tools-discover-"));

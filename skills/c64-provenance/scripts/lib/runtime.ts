@@ -5,15 +5,15 @@
 // map then tells which range and which access it was, and the CPU history
 // tells which instruction made a read and a write.
 
-import { type AddressRange, COVERAGE, EXECUTE, instructionLength, READ, WRITE } from "#src/c64.ts";
-import { runProgram } from "#src/host-client/autostart.ts";
-import { readCoverage } from "#src/host-client/coverage.ts";
-import { startAtEntry, type EntryState } from "#src/host-client/entry-state.ts";
-import { runActionStep, type ActionStep } from "#src/host-client/steps.ts";
+import { type AddressRange, COVERAGE, EXECUTE, instructionLength, READ, WRITE } from "@henols/c64-core/c64.ts";
+import { runProgram } from "@henols/vice-mcp/host-client/autostart.ts";
+import { readCoverage } from "@henols/vice-mcp/host-client/coverage.ts";
+import { startAtEntry, type EntryState } from "@henols/vice-mcp/host-client/entry-state.ts";
+import { runActionStep, type ActionStep } from "@henols/vice-mcp/host-client/steps.ts";
 import { knowledgeAt } from "#src/knowledge/names.ts";
-import { isStore } from "#src/opcodes.ts";
-import { readProjectFile } from "#src/host-client/transfer.ts";
-import { lastOpcode, readMemoryInParts, type ViceSessionClient } from "#src/host-client/vice-session.ts";
+import { isStore } from "@henols/c64-core/opcodes.ts";
+import { readProjectFile } from "@henols/vice-mcp/host-client/transfer.ts";
+import { lastOpcode, readMemoryInParts, type ViceSessionClient } from "@henols/vice-mcp/host-client/vice-session.ts";
 
 export type FirstAccess = "read" | "write" | "read-write" | "execute" | "none";
 

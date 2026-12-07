@@ -4,11 +4,11 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
-import { ProcessSupervisor } from "../../../src/native/processes.ts";
-import type { ViceSessionHandle } from "../../../src/host/server.ts";
-import { viceSessionFactory } from "../../../src/host/vice/session.ts";
-import type { VideoStandard } from "../../../src/protocol/messages.ts";
-import { readPng } from "../../../src/graphics.testkit.ts";
+import { ProcessSupervisor } from "@henols/c64-core/native/processes.ts";
+import type { ViceSessionHandle } from "@henols/vice-host/server.ts";
+import { viceSessionFactory } from "@henols/vice-host/vice/session.ts";
+import type { VideoStandard } from "@henols/c64-core/protocol/messages.ts";
+import { readPng } from "@henols/c64-core/graphics.testkit.ts";
 import { liveEnv, liveLog, liveSkip } from "./live.ts";
 
 const sessions: ViceSessionHandle[] = [];

@@ -11,10 +11,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, test } from "node:test";
 
-import { formatC64Address } from "../../../src/c64.ts";
-import { ProcessSupervisor } from "../../../src/native/processes.ts";
-import { startHostServer, type HostServer } from "../../../src/host/server.ts";
-import { viceSessionFactory } from "../../../src/host/vice/session.ts";
+import { formatC64Address } from "@henols/c64-core/c64.ts";
+import { ProcessSupervisor } from "@henols/c64-core/native/processes.ts";
+import { startHostServer, type HostServer } from "@henols/vice-host/server.ts";
+import { viceSessionFactory } from "@henols/vice-host/vice/session.ts";
 import { openForWrite } from "../../../src/knowledge/database.ts";
 import { renameSymbol } from "../../../src/knowledge/write.ts";
 import { BROKEN, EQUIVALENT, REFERENCE } from "../../fixtures/prg/counter-variants.ts";

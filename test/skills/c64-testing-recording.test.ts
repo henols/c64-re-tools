@@ -11,7 +11,7 @@ import { after, afterEach, beforeEach, test } from "node:test";
 
 import { ENTRY_DURING_INPUT, entryStateCheck, entryStateDiffers, firstDifference, joystickMask, mover, parseStateItem, pinLines, readRecordFile, readRecording, showRecording, loaderEntryState, record, siteMap, trackInput } from "../../skills/c64-testing/scripts/lib/recording.ts";
 import { rebuildNames, replay, replayAll } from "../../skills/c64-testing/scripts/lib/replay.ts";
-import { Refusal } from "../../src/errors.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
 import { C64RUN_PROTOCOL, type C64RunSession } from "../../src/native/c64run.ts";
 import { namesOf } from "../../skills/c64-testing/scripts/lib/scenario.ts";
 import { withRead, withWrite } from "../../src/knowledge/database.ts";

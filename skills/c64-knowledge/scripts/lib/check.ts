@@ -2,8 +2,8 @@
 // each item. knowledge.ts reads and writes the files; these functions check
 // each verdict and count the result, so the files stay consistent.
 
-import { SYMBOL_NAME } from "#src/c64.ts";
-import { Refusal } from "#src/errors.ts";
+import { SYMBOL_NAME } from "@henols/c64-core/c64.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
 import { sha256 } from "#src/knowledge/text.ts";
 
 export const CHECK_VERDICTS = ["correct", "wrong", "unsure"] as const;

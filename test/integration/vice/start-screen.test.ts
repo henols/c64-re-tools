@@ -11,10 +11,10 @@ import { START_SCREEN_CODE } from "../../../skills/c64-source/scripts/lib/loader
 import { assemble } from "../../../src/native/acme.ts";
 import { symbolValue } from "../../../src/native/types.ts";
 import { ACME, findTool } from "../../../src/native/discover.ts";
-import { localToolContext } from "../../../src/native/local.ts";
-import { ProcessSupervisor } from "../../../src/native/processes.ts";
-import type { ViceSessionHandle } from "../../../src/host/server.ts";
-import { viceSessionFactory } from "../../../src/host/vice/session.ts";
+import { localToolContext } from "@henols/c64-core/native/local.ts";
+import { ProcessSupervisor } from "@henols/c64-core/native/processes.ts";
+import type { ViceSessionHandle } from "@henols/vice-host/server.ts";
+import { viceSessionFactory } from "@henols/vice-host/vice/session.ts";
 import { liveEnv, liveLog, liveSkip } from "./live.ts";
 
 let skip: string | false = liveSkip;

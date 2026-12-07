@@ -7,11 +7,11 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 
-import { type AddressRange, formatC64Address, formatC64Range, formatC64RangeFields, inRanges, rangesOverlap, REFERENCE_KINDS } from "#src/c64.ts";
-import { Refusal } from "#src/errors.ts";
-import { IO_RAM } from "#src/host-client/coverage.ts";
-import { checkedProgramCitation, readImage } from "#src/host-client/image.ts";
-import { readProjectFile, readProjectJson, writeReported } from "#src/host-client/transfer.ts";
+import { type AddressRange, formatC64Address, formatC64Range, formatC64RangeFields, inRanges, rangesOverlap, REFERENCE_KINDS } from "@henols/c64-core/c64.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
+import { IO_RAM } from "@henols/vice-mcp/host-client/coverage.ts";
+import { checkedProgramCitation, readImage } from "@henols/vice-mcp/host-client/image.ts";
+import { readProjectFile, readProjectJson, writeReported } from "@henols/vice-mcp/host-client/transfer.ts";
 import { CONFLICT_RULES, conflicts, type Conflict } from "#src/knowledge/conflicts.ts";
 import { withRead, withTrial, withWrite } from "#src/knowledge/database.ts";
 import { OPERAND_SELECTS, operandText, type OperandSelect } from "#src/knowledge/expression.ts";
@@ -101,9 +101,9 @@ import {
 import { platformAddresses, platformNamesFor, romUseOfProgram } from "#src/platform.ts";
 import { coverageMapOf } from "#src/knowledge/recording-files.ts";
 import { sha256 } from "#src/knowledge/text.ts";
-import { isInside, LOCAL_DIRECTORY, PROJECT_DIRECTORY, projectRelative, projectRoot, resolveProjectPath } from "#src/project.ts";
+import { isInside, LOCAL_DIRECTORY, PROJECT_DIRECTORY, projectRelative, projectRoot, resolveProjectPath } from "@henols/c64-core/project.ts";
 import { listed, OPTIONS, Reply, reply, runScript, UsageError, type Call, type CommandSpec, type OptionSpec, type SubjectSpec } from "#src/script.ts";
-import { isoCet } from "#src/time.ts";
+import { isoCet } from "@henols/c64-core/time.ts";
 import { CHECK_CLASSES, CHECK_VERDICTS, checkFolder, checkResult, pickSample, seedOfFolder, withVerdict, type CheckClass, type Sample, type Verdicts } from "./lib/check.ts";
 import { listing, listingLines, type ListingSource } from "./lib/listing.ts";
 

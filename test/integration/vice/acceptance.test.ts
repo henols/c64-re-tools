@@ -9,10 +9,10 @@ import { after, test } from "node:test";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
-import { isAlive, ProcessSupervisor } from "../../../src/native/processes.ts";
-import { Command } from "../../../src/host/vice/binary-monitor.ts";
-import { launchVice } from "../../../src/host/vice/process.ts";
-import { ViceSession } from "../../../src/host/vice/session.ts";
+import { isAlive, ProcessSupervisor } from "@henols/c64-core/native/processes.ts";
+import { Command } from "@henols/vice-host/vice/binary-monitor.ts";
+import { launchVice } from "@henols/vice-host/vice/process.ts";
+import { ViceSession } from "@henols/vice-host/vice/session.ts";
 import { startMcp, waitFor } from "../../kit.ts";
 import { liveEnv, liveLog, liveSkip, startHost, stopHosts, viceChildren } from "./live.ts";
 

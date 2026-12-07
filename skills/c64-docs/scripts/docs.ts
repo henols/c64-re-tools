@@ -9,17 +9,17 @@ import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs
 import { basename, isAbsolute, join, posix } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 
-import { formatC64Address, formatC64RangeFields, inRanges } from "#src/c64.ts";
-import { Refusal } from "#src/errors.ts";
-import { WireFailure } from "#src/host-client/tools.ts";
-import { writeProjectFile, writeReported } from "#src/host-client/transfer.ts";
+import { formatC64Address, formatC64RangeFields, inRanges } from "@henols/c64-core/c64.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
+import { WireFailure } from "@henols/vice-mcp/host-client/tools.ts";
+import { writeProjectFile, writeReported } from "@henols/vice-mcp/host-client/transfer.ts";
 import { conflicts } from "#src/knowledge/conflicts.ts";
 import { openForRead, withRead } from "#src/knowledge/database.ts";
 import { changedEvidence, type EvidenceChange } from "#src/knowledge/evidence.ts";
 import { programImage } from "#src/knowledge/program.ts";
 import { listComments, listModules, listReferences, listRegions, listSymbols, sourceRevision } from "#src/knowledge/read.ts";
 import { compareText } from "#src/knowledge/text.ts";
-import { groupOf, KNOWLEDGE_TEXT_DIRECTORY as TEXT_DIRECTORY, namedGroup, PROJECT_DIRECTORY, projectRelative, projectRoot, resolveProjectFile, resolveProjectPath, type ProjectGroup } from "#src/project.ts";
+import { groupOf, KNOWLEDGE_TEXT_DIRECTORY as TEXT_DIRECTORY, namedGroup, PROJECT_DIRECTORY, projectRelative, projectRoot, resolveProjectFile, resolveProjectPath, type ProjectGroup } from "@henols/c64-core/project.ts";
 import { GENERATED_MARK, referenceStamp } from "#src/reference-pages.ts";
 import { listed, OPTIONS, reply, runScript, UsageError, type Call, type Reply } from "#src/script.ts";
 import { checkLinks, linkPage, type Files, type LinkContext, type Names, type Problem } from "./lib/links.ts";

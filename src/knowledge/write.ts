@@ -3,12 +3,12 @@
 
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 
-import { Refusal } from "../errors.ts";
-import { type AddressRange, formatC64Address, formatC64Range, instructionLength, type ReferenceKind, REFERENCE_KINDS, SPACE_PATTERN, subtract, SYMBOL_NAME } from "../c64.ts";
-import { isoCet } from "../time.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
+import { type AddressRange, formatC64Address, formatC64Range, instructionLength, type ReferenceKind, REFERENCE_KINDS, SPACE_PATTERN, subtract, SYMBOL_NAME } from "@henols/c64-core/c64.ts";
+import { isoCet } from "@henols/c64-core/time.ts";
 import { CONFLICT_RULES, conflicts, conflictTable, type Conflict, type ConflictRow } from "./conflicts.ts";
 import { prepare, transaction } from "./database.ts";
-import { labelProblem, MNEMONICS } from "../opcodes.ts";
+import { labelProblem, MNEMONICS } from "@henols/c64-core/opcodes.ts";
 import { checkExpression, evaluate, identifiers, OPERAND_SELECTS, operandText, replaceIdentifiers, type OperandSelect } from "./expression.ts";
 import {
   baseLabel,

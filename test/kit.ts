@@ -31,7 +31,7 @@ export async function startMcp(address: string, options: McpOptions = {}): Promi
   for (const [key, value] of Object.entries(process.env)) if (value !== undefined) env[key] = value;
   const transport = new StdioClientTransport({
     command: process.execPath,
-    args: [...process.execArgv, resolve(root, "src/mcp/main.ts")],
+    args: [...process.execArgv, resolve(root, "packages/vice-mcp/src/mcp/main.ts")],
     env: { ...env, C64RT_HOST: address, ...options.env },
     ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
     stderr: options.stderr ?? "inherit",

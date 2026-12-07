@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { COVERAGE } from "../c64.ts";
+import { COVERAGE } from "@henols/c64-core/c64.ts";
 import { computedFlows, separate } from "./separate.ts";
 
 /** A chain of `count` routines of JSR next / RTS from $1000: each one calls the next. */

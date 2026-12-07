@@ -8,11 +8,23 @@
 //   node distribution/version.ts set <version>
 //   node distribution/version.ts check         every manifest names the version of package.json
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import { describeError } from "../src/errors.ts";
-import { channelOf } from "../src/package.ts";
+// Run by the release workflow before any install, so it imports the files of the package by path.
+import { describeError } from "../packages/core/src/errors.ts";
+import { channelOf } from "../packages/core/src/package.ts";
+
+/**
+ * The package.json files of the packages below packages/, relative to the
+ * repository root. The packages release in lock step with the root package.
+ */
+export function packageManifests(root: string): string[] {
+  return readdirSync(join(root, "packages"), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => `packages/${entry.name}/package.json`)
+    .sort();
+}
 
 /** The files that repeat the package version, relative to the repository root. */
 export const MANIFESTS = [".claude-plugin/plugin.json", ".claude-plugin/marketplace.json"];
@@ -45,15 +57,21 @@ export function packageVersion(root: string): string {
   return (JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { version: string }).version;
 }
 
-/** The manifests whose versions differ from package.json, with what they name. */
+/** The manifests and packages whose versions differ from package.json, with what they name. */
 export function mismatches(root: string): Array<{ file: string; versions: string[] }> {
   const version = packageVersion(root);
-  return MANIFESTS.map((file) => ({ file, versions: versionsIn(readFileSync(join(root, file), "utf8")) })).filter(({ versions }) => versions.length === 0 || versions.some((named) => named !== version));
+  return [...MANIFESTS, ...packageManifests(root)].map((file) => ({ file, versions: versionsIn(readFileSync(join(root, file), "utf8")) })).filter(({ versions }) => versions.length === 0 || versions.some((named) => named !== version));
 }
 
-/** Writes `version` into package.json and every manifest. */
+/** `text` with every dependency on a workspace package set to exactly `version`: npm publish does not do it. */
+export function withPinnedWorkspace(text: string, version: string): string {
+  return text.replaceAll(/"workspace:[^"]*"/g, `"${version}"`);
+}
+
+/** Writes `version` into package.json, every package and every manifest; the dependencies on the packages name that version. */
 export function set(root: string, version: string): void {
-  for (const file of ["package.json", ...MANIFESTS]) writeFileSync(join(root, file), withVersion(readFileSync(join(root, file), "utf8"), version));
+  for (const file of ["package.json", ...packageManifests(root)]) writeFileSync(join(root, file), withPinnedWorkspace(withVersion(readFileSync(join(root, file), "utf8"), version), version));
+  for (const file of MANIFESTS) writeFileSync(join(root, file), withVersion(readFileSync(join(root, file), "utf8"), version));
 }
 
 function main([command, value]: string[]): number {

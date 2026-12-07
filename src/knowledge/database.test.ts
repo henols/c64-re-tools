@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { Refusal } from "../errors.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
 import { indexPath, openForRead, openForWrite, textPath, transaction, withTrial, withWrite } from "./database.ts";
 import { currentRevision, symbolAt } from "./read.ts";
 import { ensureSchema, INDEX_VERSION } from "./schema.ts";

@@ -50,7 +50,7 @@ const running = new Set<LiveHost>();
 
 /** Starts the Host Runtime from this checkout on a free port; VICE comes from C64RT_LIVE_VICE. */
 export async function startHost(env: NodeJS.ProcessEnv = liveEnv()): Promise<LiveHost> {
-  const child = spawn(process.execPath, [...process.execArgv, resolve(root, "src/host/main.ts"), "--port", "0"], { env, stdio: ["ignore", "pipe", "inherit"] });
+  const child = spawn(process.execPath, [...process.execArgv, resolve(root, "packages/vice-host/src/main.ts"), "--port", "0"], { env, stdio: ["ignore", "pipe", "inherit"] });
   const exited = once(child, "exit") as Promise<[number | null, NodeJS.Signals | null]>;
   const ended = () => child.exitCode !== null || child.signalCode !== null;
   const stop = async (): Promise<number | null> => {

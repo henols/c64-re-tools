@@ -3,7 +3,7 @@
 // from snapshots that VICE restores, from memory files, or from the
 // observations of runs; this file only compares.
 
-import { Refusal } from "#src/errors.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
 
 export interface MachineState {
   /** Bytes from `base`: all 64 KiB of RAM, or the bytes of one memory file. */

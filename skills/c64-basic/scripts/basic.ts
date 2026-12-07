@@ -4,10 +4,10 @@
 
 import { statSync } from "node:fs";
 
-import { formatC64Address } from "#src/c64.ts";
-import { Refusal } from "#src/errors.ts";
-import { decodeBasic } from "#src/host-client/tools.ts";
-import { resolveProjectPath } from "#src/project.ts";
+import { formatC64Address } from "@henols/c64-core/c64.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
+import { decodeBasic } from "@henols/vice-mcp/host-client/tools.ts";
+import { resolveProjectPath } from "@henols/c64-core/project.ts";
 import { reply, runScript } from "#src/script.ts";
 
 await runScript({

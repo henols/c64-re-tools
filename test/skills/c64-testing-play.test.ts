@@ -8,7 +8,7 @@ import { networkInterfaces } from "node:os";
 import { after, test } from "node:test";
 
 import { CANCELLED, KEY_MAPS, play } from "../../skills/c64-testing/scripts/lib/play.ts";
-import { MATRIX_KEYS } from "../../src/c64-keys.ts";
+import { MATRIX_KEYS } from "@henols/c64-core/c64-keys.ts";
 import { PAL_FRAME_CYCLES, type C64RunSession, type CoreStatus } from "../../src/native/c64run.ts";
 
 /** A core that logs each command; a run moves its tick. */

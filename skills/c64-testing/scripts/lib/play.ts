@@ -8,7 +8,7 @@
 
 import { createServer, type ServerResponse } from "node:http";
 
-import { keyTaps, type KeyTap } from "#src/c64-keys.ts";
+import { keyTaps, type KeyTap } from "@henols/c64-core/c64-keys.ts";
 import { PAL_FRAME_CYCLES, type C64RunSession } from "#src/native/c64run.ts";
 
 const FRAME_MS = 20;

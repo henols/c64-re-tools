@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { Refusal } from "../errors.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
 import { conflicts, type Conflict } from "./conflicts.ts";
 import { openForRead, openForWrite, textPath, transaction, withWrite } from "./database.ts";
 import { importFindings } from "./import.ts";

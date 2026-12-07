@@ -5,9 +5,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { COVERAGE } from "../../src/c64.ts";
-import type { EntryState } from "../../src/host-client/entry-state.ts";
-import type { ViceSessionClient } from "../../src/host-client/vice-session.ts";
+import { COVERAGE } from "@henols/c64-core/c64.ts";
+import type { EntryState } from "@henols/vice-mcp/host-client/entry-state.ts";
+import type { ViceSessionClient } from "@henols/vice-mcp/host-client/vice-session.ts";
 import { accessOf, watchRelease } from "../../skills/c64-provenance/scripts/lib/runtime.ts";
 
 test("a read and a write at one stop are a write for a store and a read for a read-modify-write", () => {

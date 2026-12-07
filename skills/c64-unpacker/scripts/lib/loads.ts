@@ -6,15 +6,15 @@
 // snapshot file, which a run can start from. No tool guesses where a load
 // ends: the steps decide.
 
-import { type AddressRange, COVERAGE, formatC64Address, formatC64RangeFields, prgOf } from "#src/c64.ts";
-import { Refusal } from "#src/errors.ts";
-import { autostartLoaded, LOAD_LIMIT_FRAMES, RUN_LIMIT_FRAMES, typeRun } from "#src/host-client/autostart.ts";
-import { IO_RAM, markIoRamWrites, readCoverage } from "#src/host-client/coverage.ts";
-import { ACTION_STEP_KINDS, checkActionStep, checkStepNames, runActionStep, type ActionStep, type ActionStepKind } from "#src/host-client/steps.ts";
-import { isObject } from "#src/host-client/tools.ts";
+import { type AddressRange, COVERAGE, formatC64Address, formatC64RangeFields, prgOf } from "@henols/c64-core/c64.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
+import { autostartLoaded, LOAD_LIMIT_FRAMES, RUN_LIMIT_FRAMES, typeRun } from "@henols/vice-mcp/host-client/autostart.ts";
+import { IO_RAM, markIoRamWrites, readCoverage } from "@henols/vice-mcp/host-client/coverage.ts";
+import { ACTION_STEP_KINDS, checkActionStep, checkStepNames, runActionStep, type ActionStep, type ActionStepKind } from "@henols/vice-mcp/host-client/steps.ts";
+import { isObject } from "@henols/vice-mcp/host-client/tools.ts";
 import { knowledgeAt } from "#src/knowledge/names.ts";
-import { readProjectFile, readProjectJson, writeReported } from "#src/host-client/transfer.ts";
-import { readMemoryInParts, ViceSessionClient } from "#src/host-client/vice-session.ts";
+import { readProjectFile, readProjectJson, writeReported } from "@henols/vice-mcp/host-client/transfer.ts";
+import { readMemoryInParts, ViceSessionClient } from "@henols/vice-mcp/host-client/vice-session.ts";
 import { capturedProgram, entryStateFile, machineState, readyState, vectorsOf, writeCapture } from "./machine.ts";
 import { FIRST_SEGMENT_ADDRESS } from "./stages.ts";
 

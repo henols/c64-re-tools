@@ -4,8 +4,8 @@
 // stage needs no address from the user. Also the values that the start screen
 // code of a generated loader gets from a start screen of the knowledge.
 
-import { formatC64Address, formatC64Byte, vicScreenMemory } from "../c64.ts";
-import { Refusal } from "../errors.ts";
+import { formatC64Address, formatC64Byte, vicScreenMemory } from "@henols/c64-core/c64.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
 import { isRomFont, type StartScreenRow } from "./read.ts";
 import { LEFTOVERS_SWITCH, START_SCREEN_SWITCH, type StartScreenMode } from "./schema.ts";
 

@@ -1,7 +1,7 @@
 // The byte check of a program: a PRG against a reference program, for example
 // the program in the knowledge, segment by segment.
 
-import { type AddressRange, formatC64Address, formatC64Byte, formatC64RangeFields, prgRange, rangesWhere } from "./c64.ts";
+import { type AddressRange, formatC64Address, formatC64Byte, formatC64RangeFields, prgRange, rangesWhere } from "@henols/c64-core/c64.ts";
 
 export interface SegmentCheck {
   start: string;

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { Refusal } from "../errors.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
 import { openForWrite } from "./database.ts";
 import { revision as revisionChanges, revisions } from "./history.ts";
 import { importFindings, lastToolVersion, runProvenance, type NormalizedFindings } from "./import.ts";

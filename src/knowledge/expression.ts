@@ -6,7 +6,7 @@
 // << >> >>>, unary < and >, &, XOR, |. A unary < or > takes everything of a
 // higher priority after it, so <a+1 is the low byte of a+1.
 
-import { Refusal } from "../errors.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
 
 /** The selectors of an operand expression: a byte of a symbol, its value, or free expression text. */
 export const OPERAND_SELECTS = ["lo", "hi", "value", "expr"] as const;

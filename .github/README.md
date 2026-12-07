@@ -86,6 +86,23 @@ The MCP server refuses a host whose VICE reports an SVN revision older than r459
 (the host reports its VICE build). A release build that shows no revision is
 accepted, also when it has the flaw. Set `C64RT_ALLOW_OLD_VICE=1` where the MCP server runs to use it anyway.
 
+### Packages
+
+The repository is a pnpm workspace of four packages. All four release together with one version.
+
+| Package | Holds |
+| --- | --- |
+| `@henols/c64-core` | The shared modules: the C64 data, the wire protocol, the trace, the native process helpers. |
+| `@henols/vice-host` | The Host Runtime for VICE, c1541 and petcat. Program: `vice-host`. |
+| `@henols/vice-mcp` | The emulator MCP server and its client library. No ACME, DXA, decompiler or Exomizer. Program: `vice-mcp`. |
+| `@henols/c64-re-tools` | The reverse engineering tools and the skills. It depends on the other three. |
+
+A client that only drives an emulator installs `@henols/vice-mcp` and points `C64RT_HOST` at a Host Runtime. It sets `C64RT_HOST_TOKEN` when the host needs one. Nothing else is needed on the client.
+
+`@henols/c64-re-tools` keeps its programs `c64-re-tools`, `c64-re-tools-mcp` and `c64-re-tools-host`. Existing `npx -y @henols/c64-re-tools@latest` commands work as before.
+
+Migration from 2.x: the Host Runtime now listens on 127.0.0.1 only. Start it with `--host 0.0.0.0` and `C64RT_HOST_TOKEN` when a dev container or another machine must reach it. The host protocol is version 6, so update the client and the host together.
+
 ### Dev container
 
 You need Docker or Podman. Copy the example into your project:

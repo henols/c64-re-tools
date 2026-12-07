@@ -3,7 +3,7 @@
 
 import type { DatabaseSync } from "node:sqlite";
 
-import { Refusal } from "../errors.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
 import {
   FACTS,
   resolveRevision,

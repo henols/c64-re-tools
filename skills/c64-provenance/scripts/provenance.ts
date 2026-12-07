@@ -11,14 +11,14 @@
 import { basename } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 
-import { type AddressRange, c64AddressOf, formatC64Address, formatC64Byte, formatC64Range, formatC64RangeFields, parseC64Address, prgOf } from "#src/c64.ts";
-import { Refusal } from "#src/errors.ts";
-import { parseEntryState, type EntryState } from "#src/host-client/entry-state.ts";
-import { readImage } from "#src/host-client/image.ts";
-import { readActionSteps, type ActionStep } from "#src/host-client/steps.ts";
-import { MAX_EXECUTION_COUNT } from "#src/host-client/tools.ts";
-import { writeReported } from "#src/host-client/transfer.ts";
-import { ViceSessionClient } from "#src/host-client/vice-session.ts";
+import { type AddressRange, c64AddressOf, formatC64Address, formatC64Byte, formatC64Range, formatC64RangeFields, parseC64Address, prgOf } from "@henols/c64-core/c64.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
+import { parseEntryState, type EntryState } from "@henols/vice-mcp/host-client/entry-state.ts";
+import { readImage } from "@henols/vice-mcp/host-client/image.ts";
+import { readActionSteps, type ActionStep } from "@henols/vice-mcp/host-client/steps.ts";
+import { MAX_EXECUTION_COUNT } from "@henols/vice-mcp/host-client/tools.ts";
+import { writeReported } from "@henols/vice-mcp/host-client/transfer.ts";
+import { ViceSessionClient } from "@henols/vice-mcp/host-client/vice-session.ts";
 import { withRead, withWrite } from "#src/knowledge/database.ts";
 import { codeKnowledge, codeReach } from "#src/knowledge/code-reach.ts";
 import { operandImages, releaseImage, requireProgram } from "#src/knowledge/program.ts";
@@ -47,7 +47,7 @@ import { CODE_REGION_TYPES, DEFAULT_SPACE, RELEASE_LABEL, SEMANTIC_ORIGINS } fro
 import { sha256 } from "#src/knowledge/text.ts";
 import { platformAddresses } from "#src/platform.ts";
 import { decodeProgram, leftoverInput } from "#src/program-code.ts";
-import { projectRoot } from "#src/project.ts";
+import { projectRoot } from "@henols/c64-core/project.ts";
 import { knowledgeAt, knowledgeNames } from "#src/knowledge/names.ts";
 import { listed, OPTIONS, reply, runScript, UsageError, type Call, type CommandSpec } from "#src/script.ts";
 import { align, compareReleases, identicalShare, shiftSuggestion, suggestShifts, type Release } from "./lib/compare.ts";

@@ -15,12 +15,12 @@
 // loads it.
 
 import { CONFIG_FILE } from "#src/build-name.ts";
-import { type AddressRange, COVERAGE, formatC64Address, formatC64Byte, formatC64Range, hexByte, hexWord, inRanges, POINTER_TABLE_TYPES, pointerEntryText, pointerTableEntries, type PointerTableType, splitEntryByte } from "#src/c64.ts";
-import { WireFailure } from "#src/host-client/tools.ts";
+import { type AddressRange, COVERAGE, formatC64Address, formatC64Byte, formatC64Range, hexByte, hexWord, inRanges, POINTER_TABLE_TYPES, pointerEntryText, pointerTableEntries, type PointerTableType, splitEntryByte } from "@henols/c64-core/c64.ts";
+import { WireFailure } from "@henols/vice-mcp/host-client/tools.ts";
 import { identifiers, operandText, replaceIdentifiers, type OperandExpression } from "#src/knowledge/expression.ts";
 import { type CommentPlacement, INSTRUCTION_REGION_TYPES, isAnalyzer, isGeneratedFile, LEFTOVER_FOLDER, LEFTOVERS_SWITCH, SEGMENT_FOLDER, RELEASE_DEFINE, START_SCREEN_SWITCH, type Origin, type RegionType, type SwitchKind } from "#src/knowledge/schema.ts";
 import type { Area } from "#src/platform.ts";
-import { hasZeroPageForm, instructionWith, labelProblem, MODE_LENGTH, OPCODES, takesAddress, USE_KINDS, useKind, type UseKind } from "#src/opcodes.ts";
+import { hasZeroPageForm, instructionWith, labelProblem, MODE_LENGTH, OPCODES, takesAddress, USE_KINDS, useKind, type UseKind } from "@henols/c64-core/opcodes.ts";
 
 export interface SourceInput {
   /** The knowledge has a start screen: config.asm gets START_SCREEN. */

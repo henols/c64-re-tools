@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { Refusal } from "../errors.ts";
-import { COVERAGE, rangesWhere } from "../c64.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
+import { COVERAGE, rangesWhere } from "@henols/c64-core/c64.ts";
 import { indexPath, openForRead, textPath, withWrite } from "./database.ts";
 import { coverageRuns, listSpaces, type StartScreenRow } from "./read.ts";
 import { addCoverage, analyzedBytes, coverageAccess, entryMemory, isProgram, memoryRows, operandImages, programCoverage, programImage, releaseCode, setImage, startScreenKey, type CoverageImport, type ImageRequest } from "./program.ts";

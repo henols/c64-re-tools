@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import { mcpServerFor } from "../../distribution/package.ts";
-import { channelOf, PACKAGE } from "../../src/package.ts";
+import { channelOf, PACKAGE } from "@henols/c64-core/package.ts";
 import plugin, { closureOf, scriptsOf, SKILL_PACKAGE } from "../../distribution/plugin.ts";
 
 const root = resolve(import.meta.dirname, "../..");

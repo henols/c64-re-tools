@@ -166,9 +166,62 @@ importers:
 
   .:
     dependencies:
+      '@henols/c64-core':
+        specifier: workspace:*
+        version: link:packages/core
+      '@henols/vice-host':
+        specifier: workspace:*
+        version: link:packages/vice-host
+      '@henols/vice-mcp':
+        specifier: workspace:*
+        version: link:packages/vice-mcp
       '@jalco/ap-sdk':
         specifier: 0.4.1
         version: 0.4.1
+      tsx:
+        specifier: 4.23.15
+        version: 4.23.15
+    devDependencies:
+      '@modelcontextprotocol/sdk':
+        specifier: 1.32.0
+        version: 1.32.0(zod@4.6.5)
+      '@types/node':
+        specifier: 24.13.3
+        version: 24.13.3
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+
+  packages/core:
+    devDependencies:
+      '@types/node':
+        specifier: 24.13.3
+        version: 24.13.3
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+
+  packages/vice-host:
+    dependencies:
+      '@henols/c64-core':
+        specifier: workspace:*
+        version: link:../core
+      tsx:
+        specifier: 4.23.15
+        version: 4.23.15
+    devDependencies:
+      '@types/node':
+        specifier: 24.13.3
+        version: 24.13.3
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+
+  packages/vice-mcp:
+    dependencies:
+      '@henols/c64-core':
+        specifier: workspace:*
+        version: link:../core
       '@modelcontextprotocol/sdk':
         specifier: 1.32.0
         version: 1.32.0(zod@4.6.5)

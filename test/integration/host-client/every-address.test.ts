@@ -4,9 +4,9 @@
 import { networkInterfaces } from "node:os";
 import { after, test } from "node:test";
 
-import { HostConnection } from "../../../src/host-client/connect.ts";
-import { startHostServer, type HostServer } from "../../../src/host/server.ts";
-import { WireFailure } from "../../../src/protocol/messages.ts";
+import { HostConnection } from "@henols/vice-mcp/host-client/connect.ts";
+import { startHostServer, type HostServer } from "@henols/vice-host/server.ts";
+import { WireFailure } from "@henols/c64-core/protocol/messages.ts";
 
 const outside = Object.values(networkInterfaces())
   .flat()

@@ -5,9 +5,9 @@
 
 import type { DatabaseSync } from "node:sqlite";
 
-import { c64AddressOf, formatC64Address } from "../c64.ts";
-import { Refusal } from "../errors.ts";
-import { projectRoot } from "../project.ts";
+import { c64AddressOf, formatC64Address } from "@henols/c64-core/c64.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
+import { projectRoot } from "@henols/c64-core/project.ts";
 import { withRead } from "./database.ts";
 import { analyzerNamed, listAnalyzerNames, listSymbols, symbolNamed } from "./read.ts";
 import { DEFAULT_SPACE, inSpace, type Space, type SymbolKind } from "./schema.ts";

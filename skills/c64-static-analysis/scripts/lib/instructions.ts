@@ -2,8 +2,8 @@
 // the addressing mode, the operand in 6502 syntax, the flow target and,
 // with a coverage file, whether the instruction ran.
 
-import { COVERAGE, formatC64Address } from "#src/c64.ts";
-import { OPCODES, type Mode as OpcodeMode } from "#src/opcodes.ts";
+import { COVERAGE, formatC64Address } from "@henols/c64-core/c64.ts";
+import { OPCODES, type Mode as OpcodeMode } from "@henols/c64-core/opcodes.ts";
 import type { DecompilerInstruction } from "#src/native/types.ts";
 
 export type Mode =

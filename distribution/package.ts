@@ -2,7 +2,7 @@
 // only reads package.json, so a caller that needs the declaration does not
 // build the plugin.
 
-import { PACKAGE } from "../src/package.ts";
+import { PACKAGE } from "@henols/c64-core/package.ts";
 
 /**
  * The agent starts the MCP server through npx with the newest version of the

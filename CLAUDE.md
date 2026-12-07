@@ -13,6 +13,10 @@ when the emulator misbehaves.
 Released as 2.0.0. `.github/README.md` is the user documentation (GitHub shows it on the repository page). It stays out of the npm package: the agent side gets only skills and tools, never the README. Do not add design
 documents, plans or decision numbers to the repository.
 
+## Layout
+
+A pnpm workspace: `packages/core` (`@henols/c64-core`), `packages/vice-host`, `packages/vice-mcp`, and the root package `@henols/c64-re-tools` (RE tools, skills, CLI). The paths below say `src/native/` and the like for the layout of an installed skill: `core` and `vice-mcp` are at `src/` there, `vice-host` at `src/host/`. `src/boundaries.test.ts` enforces both the areas and the package rules. Skill scripts import them as `@henols/<package>/x.ts` in the repository; the plugin build rewrites that to `#src/x.ts`. All four release in lock step: `distribution/version.ts` writes the version into every package.json and pins the `workspace:` dependencies; publish core first.
+
 ## Commands
 
 Node ≥ 24 and pnpm (installed by hand; `packageManager` pins the version) are required.

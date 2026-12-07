@@ -3,14 +3,14 @@
 // knowledge with the native decompiler and the ROM map of the platform, for
 // c64-source and c64-provenance.
 
-import { type AddressRange, coverageSeedKinds, findHandoffs, inRanges, parseTokenized, rangesOverlap } from "./c64.ts";
+import { type AddressRange, coverageSeedKinds, findHandoffs, inRanges, parseTokenized, rangesOverlap } from "@henols/c64-core/c64.ts";
 import { type CodeKnowledge, type CodeReachInput, effectiveRegions } from "./knowledge/code-reach.ts";
 import { identifiers } from "./knowledge/expression.ts";
 import { analyzedBytes, type ProgramImage } from "./knowledge/program.ts";
 import { startScreenRanges } from "./knowledge/read.ts";
 import { CODE_REGION_TYPES, INSTRUCTION_REGION_TYPES } from "./knowledge/schema.ts";
 import { analyze } from "./native/decompiler/analyze.ts";
-import { localToolContext } from "./native/local.ts";
+import { localToolContext } from "@henols/c64-core/native/local.ts";
 import { DECOMPILER_LIMITS } from "./native/types.ts";
 import { romRanges } from "./platform.ts";
 

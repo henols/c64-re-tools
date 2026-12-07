@@ -3,7 +3,7 @@
 
 import type { DatabaseSync } from "node:sqlite";
 
-import { hexWord } from "#src/c64.ts";
+import { hexWord } from "@henols/c64-core/c64.ts";
 import type { NormalizedFindings } from "#src/knowledge/import.ts";
 import { listRegions, listSuppressions, listSymbols } from "#src/knowledge/read.ts";
 import { CODE_REGION_TYPES, DEFAULT_SPACE, isSemantic, SEMANTIC_ORIGINS, type Space } from "#src/knowledge/schema.ts";

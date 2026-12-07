@@ -4,11 +4,11 @@
 
 import { posix } from "node:path";
 
-import { parseC64Address } from "#src/c64.ts";
-import { WireFailure } from "#src/host-client/tools.ts";
-import { readProjectFile } from "#src/host-client/transfer.ts";
+import { parseC64Address } from "@henols/c64-core/c64.ts";
+import { WireFailure } from "@henols/vice-mcp/host-client/tools.ts";
+import { readProjectFile } from "@henols/vice-mcp/host-client/transfer.ts";
 import type { Space } from "#src/knowledge/schema.ts";
-import { generatedDirectory } from "#src/project.ts";
+import { generatedDirectory } from "@henols/c64-core/project.ts";
 
 export const SOURCE_MAP_FILE = "source-map.json";
 

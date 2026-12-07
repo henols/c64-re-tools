@@ -3,7 +3,7 @@
 // graph as a mermaid flowchart. The callers give the rows, so the graph needs
 // no database and the documentation and the knowledge script draw one graph.
 
-import { formatC64Address, hexWord, type ReferenceKind } from "../c64.ts";
+import { formatC64Address, hexWord, type ReferenceKind } from "@henols/c64-core/c64.ts";
 import type { SymbolKind } from "./schema.ts";
 
 /** How one routine reaches another: a call, a jump, or an entry of a table of addresses. */

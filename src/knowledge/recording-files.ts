@@ -5,8 +5,8 @@
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-import { Refusal } from "../errors.ts";
-import { projectRoot, resolveReadFile } from "../project.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
+import { projectRoot, resolveReadFile } from "@henols/c64-core/project.ts";
 
 export const RECORDING_FILES = { recording: "recording.json", reads: "reads.txt", coverage: "coverage.bin" } as const;
 

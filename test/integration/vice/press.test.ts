@@ -4,13 +4,13 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
-import { keyTaps, type KeyTap } from "../../../src/c64-keys.ts";
-import { textToPetscii } from "../../../src/c64.ts";
+import { keyTaps, type KeyTap } from "@henols/c64-core/c64-keys.ts";
+import { textToPetscii } from "@henols/c64-core/c64.ts";
 import { viceFlaws, type ViceFlaw } from "../../../src/native/discover.ts";
-import { ProcessSupervisor } from "../../../src/native/processes.ts";
-import type { ViceSessionHandle } from "../../../src/host/server.ts";
-import { checkViceStarts } from "../../../src/host/vice/process.ts";
-import { viceSessionFactory } from "../../../src/host/vice/session.ts";
+import { ProcessSupervisor } from "@henols/c64-core/native/processes.ts";
+import type { ViceSessionHandle } from "@henols/vice-host/server.ts";
+import { checkViceStarts } from "@henols/vice-host/vice/process.ts";
+import { viceSessionFactory } from "@henols/vice-host/vice/session.ts";
 import { buildD64 } from "../../fixtures/d64.ts";
 import { liveEnv, liveLog, liveSkip } from "./live.ts";
 

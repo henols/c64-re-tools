@@ -5,9 +5,9 @@
 
 import { posix } from "node:path";
 
-import { formatC64Address, hexWord, POINTER_TABLE_TYPES, pointerTableEntries, type PointerTableType } from "#src/c64.ts";
-import { IO_RAM } from "#src/host-client/coverage.ts";
-import { bitmapFrame, charsetFrame, encodePng, PATTERN_PALETTES, scaleFrame, screenText, spriteSheet, type GraphicsMode } from "#src/graphics.ts";
+import { formatC64Address, hexWord, POINTER_TABLE_TYPES, pointerTableEntries, type PointerTableType } from "@henols/c64-core/c64.ts";
+import { IO_RAM } from "@henols/vice-mcp/host-client/coverage.ts";
+import { bitmapFrame, charsetFrame, encodePng, PATTERN_PALETTES, scaleFrame, screenText, spriteSheet, type GraphicsMode } from "@henols/c64-core/graphics.ts";
 import { mermaidGraph, ownerOf, routineEdges, routineHeads, type GraphReference, type RoutineHead } from "#src/knowledge/graph.ts";
 import type { CommentRow, ModuleRow, ReferenceRow, RegionRow, SymbolRow } from "#src/knowledge/read.ts";
 import type { RegionType } from "#src/knowledge/schema.ts";

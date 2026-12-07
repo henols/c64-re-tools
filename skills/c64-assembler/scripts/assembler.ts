@@ -15,9 +15,9 @@
 import { posix } from "node:path";
 
 import { BUILD_DIRECTORY, type BuildKind, buildName, CONFIG_FILE, configValues, COPIER_LINE, symbolsPath, withConfigValues } from "#src/build-name.ts";
-import { type AddressRange, formatC64RangeFields } from "#src/c64.ts";
-import { isRefusal, Refusal } from "#src/errors.ts";
-import { readSourceTree, writeReported } from "#src/host-client/transfer.ts";
+import { type AddressRange, formatC64RangeFields } from "@henols/c64-core/c64.ts";
+import { isRefusal, Refusal } from "@henols/c64-core/errors.ts";
+import { readSourceTree, writeReported } from "@henols/vice-mcp/host-client/transfer.ts";
 import { withRead } from "#src/knowledge/database.ts";
 import { knowledgeNames } from "#src/knowledge/names.ts";
 import { releaseImage, requireProgram, startScreenKey } from "#src/knowledge/program.ts";

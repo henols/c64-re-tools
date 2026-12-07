@@ -165,7 +165,7 @@ run() {
     export C64RT_VICE="$x64sc" C64RT_C1541="$bin/c1541" C64RT_PETCAT="$bin/petcat"
     if [ "$from_checkout" = yes ]; then
         cd "$CHECKOUT"
-        exec node src/host/main.ts "$@"
+        exec node packages/vice-host/src/main.ts "$@"
     fi
     exec npx -y --package="@henols/c64-re-tools@$CHANNEL" c64-re-tools-host "$@"
 }

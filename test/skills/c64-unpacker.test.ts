@@ -11,8 +11,8 @@ import { after, test } from "node:test";
 import { inspect, writtenThenExecuted } from "../../skills/c64-unpacker/scripts/lib/evidence.ts";
 import { capturedProgram, fromHere, readAsRam, removeStaleFiles, vicRam } from "../../skills/c64-unpacker/scripts/lib/machine.ts";
 import { callReturn, captureSegments, droppedRanges, executedIn, notExecutedUnderIo, stageCandidates, stagePoints, usedAfterEntry, withoutRanges } from "../../skills/c64-unpacker/scripts/lib/stages.ts";
-import { COVERAGE } from "../../src/c64.ts";
-import { WireFailure } from "../../src/protocol/messages.ts";
+import { COVERAGE } from "@henols/c64-core/c64.ts";
+import { WireFailure } from "@henols/c64-core/protocol/messages.ts";
 import { xorPackedPrg } from "../fixtures/prg/xor-packed.ts";
 import { readEnvelope, seededBytes } from "../kit.ts";
 

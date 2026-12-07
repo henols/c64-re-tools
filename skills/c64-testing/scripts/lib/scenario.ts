@@ -3,21 +3,21 @@
 // Observations name semantic symbols that resolve per side, comparisons are
 // explicit, and the result is PASS, FAIL or INCONCLUSIVE.
 
-import { isRefusal, Refusal } from "#src/errors.ts";
-import { c64AddressOf, formatC64Address, formatSprite, formatVicii, hexByte, parseC64Address } from "#src/c64.ts";
-import { isInteger, isObject, MAX_BASELINES, MAX_MASK_RECTANGLES, maskCoversFrame, WireFailure } from "#src/host-client/tools.ts";
-import { LOAD_LIMIT_FRAMES, RUN_LIMIT_FRAMES, runProgram } from "#src/host-client/autostart.ts";
-import { ACTION_STEP_KINDS, aStep, checkActionStep, checkLocation, runActionStep, type ActionStep, type ActionStepKind, type Location } from "#src/host-client/steps.ts";
-import { applyEntryState, parseEntryState } from "#src/host-client/entry-state.ts";
-import { readPrg } from "#src/host-client/image.ts";
-import { readProjectFile, readProjectJson, writeReported, type Written } from "#src/host-client/transfer.ts";
-import { readMemoryInParts, type ViceSessionClient } from "#src/host-client/vice-session.ts";
-import { checkSnapshotFile } from "#src/media.ts";
+import { isRefusal, Refusal } from "@henols/c64-core/errors.ts";
+import { c64AddressOf, formatC64Address, formatSprite, formatVicii, hexByte, parseC64Address } from "@henols/c64-core/c64.ts";
+import { isInteger, isObject, MAX_BASELINES, MAX_MASK_RECTANGLES, maskCoversFrame, WireFailure } from "@henols/vice-mcp/host-client/tools.ts";
+import { LOAD_LIMIT_FRAMES, RUN_LIMIT_FRAMES, runProgram } from "@henols/vice-mcp/host-client/autostart.ts";
+import { ACTION_STEP_KINDS, aStep, checkActionStep, checkLocation, runActionStep, type ActionStep, type ActionStepKind, type Location } from "@henols/vice-mcp/host-client/steps.ts";
+import { applyEntryState, parseEntryState } from "@henols/vice-mcp/host-client/entry-state.ts";
+import { readPrg } from "@henols/vice-mcp/host-client/image.ts";
+import { readProjectFile, readProjectJson, writeReported, type Written } from "@henols/vice-mcp/host-client/transfer.ts";
+import { readMemoryInParts, type ViceSessionClient } from "@henols/vice-mcp/host-client/vice-session.ts";
+import { checkSnapshotFile } from "@henols/c64-core/media.ts";
 import { openForRead } from "#src/knowledge/database.ts";
 import { nameTable } from "#src/knowledge/names.ts";
 import { DEFAULT_SPACE } from "#src/knowledge/schema.ts";
 import { programImage } from "#src/knowledge/program.ts";
-import { refuseAbsoluteInFile } from "#src/project.ts";
+import { refuseAbsoluteInFile } from "@henols/c64-core/project.ts";
 import { listed } from "#src/script.ts";
 import { namesStartScreen, passStartScreen } from "./start-screen.ts";
 

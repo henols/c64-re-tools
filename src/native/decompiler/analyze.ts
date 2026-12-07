@@ -3,10 +3,10 @@
 // in, the structural result comes out, and the result is checked completely
 // before the script imports it.
 
-import { describeError } from "../../errors.ts";
-import { WireFailure } from "../../protocol/messages.ts";
+import { describeError } from "@henols/c64-core/errors.ts";
+import { WireFailure } from "@henols/c64-core/protocol/messages.ts";
 import { checkDecompilerResult, checkRequestBounds, DECOMPILER_LIMITS, imageRange, seedsInside, type DecompilerParams, type DecompilerResult, type SeedReport } from "../types.ts";
-import type { ToolContext } from "../run.ts";
+import type { ToolContext } from "@henols/c64-core/native/run.ts";
 
 type Wasm = typeof import("./wasm.ts");
 

@@ -6,11 +6,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ProcessSupervisor, type SpawnOptions, type SupervisedProcess } from "../../../src/native/processes.ts";
-import type { ViceSessionHandle } from "../../../src/host/server.ts";
-import { viceSessionFactory } from "../../../src/host/vice/session.ts";
-import { WireFailure } from "../../../src/protocol/messages.ts";
-import { type ViceOperation, type ViceOperations } from "../../../src/protocol/vice.ts";
+import { ProcessSupervisor, type SpawnOptions, type SupervisedProcess } from "@henols/c64-core/native/processes.ts";
+import type { ViceSessionHandle } from "@henols/vice-host/server.ts";
+import { viceSessionFactory } from "@henols/vice-host/vice/session.ts";
+import { WireFailure } from "@henols/c64-core/protocol/messages.ts";
+import { type ViceOperation, type ViceOperations } from "@henols/c64-core/protocol/vice.ts";
 import { buildD64 } from "../../fixtures/d64.ts";
 import { borderLoopPrg } from "../../fixtures/prg/border-loop.ts";
 import { liveEnv, liveLog, liveWindowSkip } from "./live.ts";

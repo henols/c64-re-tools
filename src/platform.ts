@@ -3,8 +3,8 @@
 // Names follow "Mapping the Commodore 64". Only platform facts live here:
 // an address without one belongs to the application.
 
-import { type AddressRange, COVERAGE, d018Offsets, formatC64Address, inRanges, rangesWhere, romOnlyRanges, vicBankBase } from "./c64.ts";
-import { Refusal } from "./errors.ts";
+import { type AddressRange, COVERAGE, d018Offsets, formatC64Address, inRanges, rangesWhere, romOnlyRanges, vicBankBase } from "@henols/c64-core/c64.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
 
 export interface Entry {
   start: number;

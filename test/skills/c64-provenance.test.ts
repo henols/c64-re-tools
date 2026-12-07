@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, test } from "node:test";
 
-import { COVERAGE, formatC64Address, prgOf } from "../../src/c64.ts";
+import { COVERAGE, formatC64Address, prgOf } from "@henols/c64-core/c64.ts";
 import { align, compareReleases, identicalShare, shiftSuggestion, suggestShifts } from "../../skills/c64-provenance/scripts/lib/compare.ts";
 import { withWrite } from "../../src/knowledge/database.ts";
 import { separate } from "../../src/knowledge/separate.ts";

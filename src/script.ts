@@ -21,11 +21,11 @@
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-import { c64AddressOf, formatC64Address, isAddressText, SPACE_PATTERN, SYMBOL_NAME, type AddressRange } from "./c64.ts";
-import { describeError, isRefusal, Refusal, splitMessage, type ErrorCode } from "./errors.ts";
-import { checkOutputPath, projectRoot, resolveProjectPath, resolveReadPath, useProject, type OutputKind } from "./project.ts";
-import { STOP_AND_ASK } from "./protocol/messages.ts";
-import { elapsedMs, startTrace, trace, type TraceFields } from "./trace.ts";
+import { c64AddressOf, formatC64Address, isAddressText, SPACE_PATTERN, SYMBOL_NAME, type AddressRange } from "@henols/c64-core/c64.ts";
+import { describeError, isRefusal, Refusal, splitMessage, type ErrorCode } from "@henols/c64-core/errors.ts";
+import { checkOutputPath, projectRoot, resolveProjectPath, resolveReadPath, useProject, type OutputKind } from "@henols/c64-core/project.ts";
+import { STOP_AND_ASK } from "@henols/c64-core/protocol/messages.ts";
+import { elapsedMs, startTrace, trace, type TraceFields } from "@henols/c64-core/trace.ts";
 
 /** A wrong command line: an invalid-input refusal that also shows the usage of the command. */
 export class UsageError extends Refusal {

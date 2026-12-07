@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { Refusal } from "./errors.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
 import type { StartScreenRow } from "./knowledge/read.ts";
 import { startScreenPlan } from "./knowledge/start-screen.ts";
 import { planStage, stageFileMismatch, stageKey, stageOfBuild, type StageInput } from "./stage.ts";

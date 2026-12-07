@@ -2,9 +2,9 @@
 // values in platform registers. Local lookup only; nothing is stored. export
 // writes the platform names to a project file as an ACME include.
 
-import { formatC64Address, formatC64Byte } from "#src/c64.ts";
-import { isRefusal, Refusal } from "#src/errors.ts";
-import { writeReported } from "#src/host-client/transfer.ts";
+import { formatC64Address, formatC64Byte } from "@henols/c64-core/c64.ts";
+import { isRefusal, Refusal } from "@henols/c64-core/errors.ts";
+import { writeReported } from "@henols/vice-mcp/host-client/transfer.ts";
 import { knowledgeNames } from "#src/knowledge/names.ts";
 import { decode, IO, lookup, platformNames, ROM, SYSTEM, type Entry } from "#src/platform.ts";
 import { listed, OPTIONS, reply, runScript, UsageError } from "#src/script.ts";

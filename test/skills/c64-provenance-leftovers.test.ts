@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, test } from "node:test";
 
-import { COVERAGE } from "../../src/c64.ts";
+import { COVERAGE } from "@henols/c64-core/c64.ts";
 import { ACME, findTool } from "../../src/native/discover.ts";
 import { withWrite } from "../../src/knowledge/database.ts";
 import { applyBatch } from "../../src/knowledge/write.ts";

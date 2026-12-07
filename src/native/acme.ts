@@ -4,13 +4,13 @@
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join, posix, relative, sep } from "node:path";
 
-import { formatC64Address, hexWord } from "../c64.ts";
-import { WireFailure } from "../protocol/messages.ts";
-import { isRelativePath } from "../protocol/tools.ts";
+import { formatC64Address, hexWord } from "@henols/c64-core/c64.ts";
+import { WireFailure } from "@henols/c64-core/protocol/messages.ts";
+import { isRelativePath } from "@henols/c64-core/protocol/tools.ts";
 import type { AcmeParams, AcmeResult, AssembledSymbol, Diagnostic } from "./types.ts";
-import { Workspace } from "./staging.ts";
+import { Workspace } from "@henols/c64-core/native/staging.ts";
 import { ACME, findTool } from "./discover.ts";
-import { outputTail, runToolOrFail, type ToolContext } from "./run.ts";
+import { outputTail, runToolOrFail, type ToolContext } from "@henols/c64-core/native/run.ts";
 
 /** A symbol of a build as a person and c64-testing read it: an address as $ and four hex digits, a constant as $ and at least four hex digits. */
 export function showSymbol(symbol: AssembledSymbol) {

@@ -3,9 +3,9 @@
 // the bytes from coverage files, and the references in and out. Nothing here
 // reads files: knowledge.ts gives the lookups.
 
-import { type AddressRange, COVERAGE, formatC64Address, formatC64Byte, hexByte, inRanges, POINTER_TABLE_TYPES, pointerEntryText, pointerTableEntries, type PointerTableType, splitEntryByte } from "#src/c64.ts";
+import { type AddressRange, COVERAGE, formatC64Address, formatC64Byte, hexByte, inRanges, POINTER_TABLE_TYPES, pointerEntryText, pointerTableEntries, type PointerTableType, splitEntryByte } from "@henols/c64-core/c64.ts";
 import { CODE_REGION_TYPES, INSTRUCTION_REGION_TYPES } from "#src/knowledge/schema.ts";
-import { instructionWith, MODE_LENGTH, OPCODES, type Mode } from "#src/opcodes.ts";
+import { instructionWith, MODE_LENGTH, OPCODES, type Mode } from "@henols/c64-core/opcodes.ts";
 
 export interface ListingSource {
   /** The image byte at an address, or undefined outside the image. */

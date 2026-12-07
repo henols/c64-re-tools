@@ -9,8 +9,8 @@
 // or when no coverage shows what ran. Evidence only: nothing here decides which
 // bytes the publisher shipped.
 
-import { type AddressRange, COVERAGE, executedRamCode, inRanges, instructionLength, NO_FALL, rangesOverlap } from "../c64.ts";
-import { JAM_OPCODES, OPCODES } from "../opcodes.ts";
+import { type AddressRange, COVERAGE, executedRamCode, inRanges, instructionLength, NO_FALL, rangesOverlap } from "@henols/c64-core/c64.ts";
+import { JAM_OPCODES, OPCODES } from "@henols/c64-core/opcodes.ts";
 import { isSemantic } from "./schema.ts";
 
 export type Access = "executed" | "read" | "written" | "read-written" | "untouched";

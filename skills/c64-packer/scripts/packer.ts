@@ -4,13 +4,13 @@
 // and the entry before it writes the program.
 
 
-import { findHandoffs, formatC64Address, formatC64Byte, formatC64RangeFields, parseTokenized, prgRange } from "#src/c64.ts";
+import { findHandoffs, formatC64Address, formatC64Byte, formatC64RangeFields, parseTokenized, prgRange } from "@henols/c64-core/c64.ts";
 import { compareBuild, mergedPrograms } from "#src/compare.ts";
-import { isRefusal, Refusal } from "#src/errors.ts";
-import { readProjectFile, writeReported } from "#src/host-client/transfer.ts";
+import { isRefusal, Refusal } from "@henols/c64-core/errors.ts";
+import { readProjectFile, writeReported } from "@henols/vice-mcp/host-client/transfer.ts";
 import { knowledgeNames } from "#src/knowledge/names.ts";
 import { pack } from "#src/native/exomizer.ts";
-import { resolveReadPath } from "#src/project.ts";
+import { resolveReadPath } from "@henols/c64-core/project.ts";
 import { localToolContext } from "#src/native/local.ts";
 import { OPTIONS, reply, runScript, UsageError } from "#src/script.ts";
 

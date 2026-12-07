@@ -14,15 +14,15 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { basename, dirname, join, relative, sep } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 
-import { isRefusal, Refusal } from "#src/errors.ts";
-import { PACKAGE } from "#src/package.ts";
+import { isRefusal, Refusal } from "@henols/c64-core/errors.ts";
+import { PACKAGE } from "@henols/c64-core/package.ts";
 import { BUILD_DIRECTORY, buildName, CONFIG_FILE, configValues, symbolsPath } from "#src/build-name.ts";
-import { type AddressRange, formatC64Address, formatC64Byte, formatC64Range, formatC64RangeFields, hexWord, inRanges, mergeRanges, rangesOverlap, subtract, textToPetscii } from "#src/c64.ts";
-import { autostartLoaded, RUN_LIMIT_FRAMES } from "#src/host-client/autostart.ts";
-import { IO_RAM } from "#src/host-client/coverage.ts";
-import { WireFailure } from "#src/host-client/tools.ts";
-import { writeReported, type Written } from "#src/host-client/transfer.ts";
-import { readMemoryInParts, ViceSessionClient } from "#src/host-client/vice-session.ts";
+import { type AddressRange, formatC64Address, formatC64Byte, formatC64Range, formatC64RangeFields, hexWord, inRanges, mergeRanges, rangesOverlap, subtract, textToPetscii } from "@henols/c64-core/c64.ts";
+import { autostartLoaded, RUN_LIMIT_FRAMES } from "@henols/vice-mcp/host-client/autostart.ts";
+import { IO_RAM } from "@henols/vice-mcp/host-client/coverage.ts";
+import { WireFailure } from "@henols/vice-mcp/host-client/tools.ts";
+import { writeReported, type Written } from "@henols/vice-mcp/host-client/transfer.ts";
+import { readMemoryInParts, ViceSessionClient } from "@henols/vice-mcp/host-client/vice-session.ts";
 import { conflicts } from "#src/knowledge/conflicts.ts";
 import { withRead, withWrite } from "#src/knowledge/database.ts";
 import { identifiers } from "#src/knowledge/expression.ts";
@@ -37,9 +37,9 @@ import { decodeProgram, leftoverInput, reachInput } from "#src/program-code.ts";
 import { localToolContext } from "#src/native/local.ts";
 import { type AssembledSymbol, type Diagnostic, requiredLabel, symbolValues } from "#src/native/types.ts";
 import { decode as decodeRegister, describeAddress, platformNames, platformNamesFor, romUseOfProgram } from "#src/platform.ts";
-import { ensureLocal, generatedDirectory, LOCAL_DIRECTORY, newProjectFolder, PROJECT_DIRECTORY, projectRelative, projectRoot, resolveProjectPath } from "#src/project.ts";
+import { ensureLocal, generatedDirectory, LOCAL_DIRECTORY, newProjectFolder, PROJECT_DIRECTORY, projectRelative, projectRoot, resolveProjectPath } from "@henols/c64-core/project.ts";
 import { generatedReferences } from "#src/reference-pages.ts";
-import { isoCet } from "#src/time.ts";
+import { isoCet } from "@henols/c64-core/time.ts";
 import { zipFiles } from "#src/zip.ts";
 import { listed, OPTIONS, reply, runScript, UsageError, type Call, type Reply } from "#src/script.ts";
 import { knowledgeNames } from "#src/knowledge/names.ts";
@@ -56,7 +56,7 @@ import {
   type EntryState,
   type LoaderPlan,
 } from "./lib/loader.ts";
-import { instructionWith, OPCODES } from "#src/opcodes.ts";
+import { instructionWith, OPCODES } from "@henols/c64-core/opcodes.ts";
 import { capturedColourRam, LOADER_JUMP, START_SCREEN_CONTINUE, START_SCREEN_FILE, START_SCREEN_WAIT, startScreenLabels, type StartScreenPlan } from "#src/knowledge/start-screen.ts";
 import { packStage, type PackedStage, STAGE_FILE, type StageBytes, type StagePart } from "#src/stage.ts";
 import { freeName, planDrops, readmeText, rewriteTest } from "./lib/export.ts";

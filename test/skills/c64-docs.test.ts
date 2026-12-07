@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { after, test } from "node:test";
 
-import { readPng } from "../../src/graphics.testkit.ts";
+import { readPng } from "@henols/c64-core/graphics.testkit.ts";
 import { withWrite } from "../../src/knowledge/database.ts";
 import { applyBatch, renameSymbol, setComment } from "../../src/knowledge/write.ts";
 import { importPrg } from "../fixtures/program.ts";

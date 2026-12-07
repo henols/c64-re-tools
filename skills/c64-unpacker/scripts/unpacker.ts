@@ -8,16 +8,16 @@
 
 import { basename, extname } from "node:path";
 
-import { type AddressRange, COVERAGE, EXECUTE, formatC64Address, formatC64Range, formatC64RangeFields, inRanges, parseC64Address } from "#src/c64.ts";
-import { autostartLoaded, LOAD_LIMIT_FRAMES, RUN_LIMIT_FRAMES, typeRun } from "#src/host-client/autostart.ts";
-import { IO_RAM, markIoRamWrites, readCoverage, writtenBlocks } from "#src/host-client/coverage.ts";
-import { readActionSteps, runActionStep, type ActionStep } from "#src/host-client/steps.ts";
-import { WireFailure } from "#src/host-client/tools.ts";
-import { readPrg } from "#src/host-client/image.ts";
-import { readMemoryInParts, ViceSessionClient } from "#src/host-client/vice-session.ts";
+import { type AddressRange, COVERAGE, EXECUTE, formatC64Address, formatC64Range, formatC64RangeFields, inRanges, parseC64Address } from "@henols/c64-core/c64.ts";
+import { autostartLoaded, LOAD_LIMIT_FRAMES, RUN_LIMIT_FRAMES, typeRun } from "@henols/vice-mcp/host-client/autostart.ts";
+import { IO_RAM, markIoRamWrites, readCoverage, writtenBlocks } from "@henols/vice-mcp/host-client/coverage.ts";
+import { readActionSteps, runActionStep, type ActionStep } from "@henols/vice-mcp/host-client/steps.ts";
+import { WireFailure } from "@henols/vice-mcp/host-client/tools.ts";
+import { readPrg } from "@henols/vice-mcp/host-client/image.ts";
+import { readMemoryInParts, ViceSessionClient } from "@henols/vice-mcp/host-client/vice-session.ts";
 import { knowledgeAt, knowledgeNames } from "#src/knowledge/names.ts";
 import { PAL_FRAME_CYCLES } from "#src/native/c64run.ts";
-import { projectRelative } from "#src/project.ts";
+import { projectRelative } from "@henols/c64-core/project.ts";
 import { listed, OPTIONS, reply, runScript, UsageError, type Call, type CommandSpec, type OptionSpec } from "#src/script.ts";
 import { basicStart, inspect, writtenThenExecuted } from "./lib/evidence.ts";
 import { loads, readLoadSteps } from "./lib/loads.ts";

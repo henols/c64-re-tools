@@ -3,10 +3,10 @@
 // these tools itself: nothing here crosses the Host Runtime wire. Bytes
 // (a program, an image, a listing) go next to these values as attachments.
 
-import { Refusal } from "../errors.ts";
-import { inRanges, prgRange, REFERENCE_KINDS, SYMBOL_NAME, type ReferenceKind } from "../c64.ts";
-import { isInteger, isObject, isOneOf, WireFailure } from "../protocol/messages.ts";
-import { type SourceTree } from "../protocol/tools.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
+import { inRanges, prgRange, REFERENCE_KINDS, SYMBOL_NAME, type ReferenceKind } from "@henols/c64-core/c64.ts";
+import { isInteger, isObject, isOneOf, WireFailure } from "@henols/c64-core/protocol/messages.ts";
+import { type SourceTree } from "@henols/c64-core/protocol/tools.ts";
 
 export interface Diagnostic {
   severity: "error" | "warning" | "note";

@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 
-import { LOCAL_DIRECTORY, PROJECT_DIRECTORY, resolveProjectFile } from "../project.ts";
+import { LOCAL_DIRECTORY, PROJECT_DIRECTORY, resolveProjectFile } from "@henols/c64-core/project.ts";
 import { coverageRuns } from "./read.ts";
 import { sha256 } from "./text.ts";
 

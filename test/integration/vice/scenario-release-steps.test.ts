@@ -11,9 +11,9 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, test } from "node:test";
 
-import { ProcessSupervisor } from "../../../src/native/processes.ts";
-import { startHostServer, type HostServer } from "../../../src/host/server.ts";
-import { viceSessionFactory } from "../../../src/host/vice/session.ts";
+import { ProcessSupervisor } from "@henols/c64-core/native/processes.ts";
+import { startHostServer, type HostServer } from "@henols/vice-host/server.ts";
+import { viceSessionFactory } from "@henols/vice-host/vice/session.ts";
 import { REFERENCE } from "../../fixtures/prg/counter-variants.ts";
 import { gatedPackedPrg } from "../../fixtures/prg/gated-packed.ts";
 import { liveEnv, liveLog, liveSkip } from "./live.ts";

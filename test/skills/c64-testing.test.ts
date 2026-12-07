@@ -10,9 +10,9 @@ import { after, afterEach, beforeEach, test } from "node:test";
 
 import { openForWrite } from "../../src/knowledge/database.ts";
 import { renameSymbol } from "../../src/knowledge/write.ts";
-import type { ViceSessionClient } from "../../src/host-client/vice-session.ts";
+import type { ViceSessionClient } from "@henols/vice-mcp/host-client/vice-session.ts";
 import { changedRanges, diffStates } from "../../skills/c64-testing/scripts/lib/diff.ts";
-import { isRefusal, Refusal } from "../../src/errors.ts";
+import { isRefusal, Refusal } from "@henols/c64-core/errors.ts";
 import { compare, namesOf, readScenario, resolve, runScenario, scenarioNames, type Step } from "../../skills/c64-testing/scripts/lib/scenario.ts";
 import { diffFiles, snapshotCpuPort, snapshotRam } from "../../skills/c64-testing/scripts/lib/diff-files.ts";
 import { keepRun, runFile } from "../../skills/c64-testing/scripts/lib/runs.ts";

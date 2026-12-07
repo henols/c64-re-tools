@@ -5,9 +5,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { WireFailure } from "../../../src/protocol/messages.ts";
-import { ProcessSupervisor } from "../../../src/native/processes.ts";
-import { viceSessionFactory } from "../../../src/host/vice/session.ts";
+import { WireFailure } from "@henols/c64-core/protocol/messages.ts";
+import { ProcessSupervisor } from "@henols/c64-core/native/processes.ts";
+import { viceSessionFactory } from "@henols/vice-host/vice/session.ts";
 import { liveEnv, liveLog, liveSkip, viceChildren } from "./live.ts";
 
 test("a live session reads memory and registers without stopping a running machine", { skip: liveSkip, timeout: 90_000 }, async () => {

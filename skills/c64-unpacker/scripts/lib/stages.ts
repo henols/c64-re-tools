@@ -8,8 +8,8 @@
 // to the stage, is the stage's own code too: a packer hands off by JMP,
 // RTS or RTI and never runs its own code again.
 
-import { type AddressRange, COVERAGE, inRanges, rangesOverlap, subtract } from "#src/c64.ts";
-import { IO_RAM, writtenBlocks } from "#src/host-client/coverage.ts";
+import { type AddressRange, COVERAGE, inRanges, rangesOverlap, subtract } from "@henols/c64-core/c64.ts";
+import { IO_RAM, writtenBlocks } from "@henols/vice-mcp/host-client/coverage.ts";
 
 const contains = (range: AddressRange, address: number) => address >= range.start && address <= range.end;
 

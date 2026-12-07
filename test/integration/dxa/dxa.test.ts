@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { DXA, findTool } from "../../../src/native/discover.ts";
 import { analyze } from "../../../src/native/dxa.ts";
-import { ProcessSupervisor } from "../../../src/native/processes.ts";
+import { ProcessSupervisor } from "@henols/c64-core/native/processes.ts";
 import type { DxaParams } from "../../../src/native/types.ts";
 import { analysisSubjectPrg, MAIN, ROUTINE, TABLE_END, TABLE_START } from "../../fixtures/prg/analysis-subject.ts";
 

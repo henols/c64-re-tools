@@ -1,8 +1,8 @@
 // Local evidence of packing for the c64-unpacker script: where BASIC hands
 // over and how compressed the bytes look. It never names a packer.
 
-import { basicLineText, COVERAGE, findHandoffs, formatC64Address, instructionLength, parseTokenized, prgRange } from "#src/c64.ts";
-import { IO_RAM } from "#src/host-client/coverage.ts";
+import { basicLineText, COVERAGE, findHandoffs, formatC64Address, instructionLength, parseTokenized, prgRange } from "@henols/c64-core/c64.ts";
+import { IO_RAM } from "@henols/vice-mcp/host-client/coverage.ts";
 
 /** A 256-byte block above this many bits per byte looks compressed. */
 const HIGH_ENTROPY = 6.9;

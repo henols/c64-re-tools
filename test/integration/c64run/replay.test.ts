@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, test } from "node:test";
 
-import { READY_FRAMES } from "../../../src/host-client/entry-state.ts";
+import { READY_FRAMES } from "@henols/vice-mcp/host-client/entry-state.ts";
 import { C64RUN, findTool } from "../../../src/native/discover.ts";
 import { joystickCounterPrg } from "../../fixtures/prg/joystick-counter.ts";
 import { readEnvelope } from "../../kit.ts";

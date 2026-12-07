@@ -1,0 +1,41 @@
+{
+  "name": "@henols/vice-mcp",
+  "description": "MCP server that lets an agent drive a C64 emulator on a Host Runtime. It holds the emulator tools only.",
+  "version": "0.0.0-development",
+  "license": "MIT",
+  "author": "Henrik Olsson",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/henols/c64-re-tools.git"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "exports": {
+    "./*": "./src/*"
+  },
+  "bin": {
+    "vice-mcp": "src/mcp/main.ts"
+  },
+  "files": [
+    "src/",
+    "!src/**/*.test.ts",
+    "!src/**/*.testkit.ts",
+    "LICENSE"
+  ],
+  "dependencies": {
+    "@henols/c64-core": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.32.0",
+    "zod": "4.6.5",
+    "tsx": "4.23.15"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"src/**/*.test.ts\""
+  },
+  "devDependencies": {
+    "@types/node": "24.13.3",
+    "typescript": "7.0.2"
+  }
+}

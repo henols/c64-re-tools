@@ -8,7 +8,7 @@
 // known to be correct. A search for any repeated sequence was weighed and not
 // chosen: it gives many candidates without a name.
 
-import { formatC64Address, formatC64Byte, instructionLength } from "#src/c64.ts";
+import { formatC64Address, formatC64Byte, instructionLength } from "@henols/c64-core/c64.ts";
 import type { ImageByte } from "./coverage.ts";
 
 /** A macro of the catalogue: its params and its ACME body, which names a param with a dot. */

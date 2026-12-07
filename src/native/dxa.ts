@@ -8,13 +8,13 @@
 import { writeFileSync } from "node:fs";
 import { stripVTControlCharacters } from "node:util";
 
-import { describeError, Refusal } from "../errors.ts";
-import { hexWord, SYMBOL_NAME } from "../c64.ts";
-import { WireFailure } from "../protocol/messages.ts";
+import { describeError, Refusal } from "@henols/c64-core/errors.ts";
+import { hexWord, SYMBOL_NAME } from "@henols/c64-core/c64.ts";
+import { WireFailure } from "@henols/c64-core/protocol/messages.ts";
 import { checkDxaResult, checkRequestBounds, DXA_LIMITS, imageRange, seedsInside, type DxaParams, type DxaResult, type SeedReport } from "./types.ts";
-import { Workspace } from "./staging.ts";
+import { Workspace } from "@henols/c64-core/native/staging.ts";
 import { DXA, findTool } from "./discover.ts";
-import { outputTail, runTool, runToolOrFail, type ToolContext } from "./run.ts";
+import { outputTail, runTool, runToolOrFail, type ToolContext } from "@henols/c64-core/native/run.ts";
 
 /** dxa's version line, also as "D:\\tools\\dxa.exe v0.1.5 -- symbolic 65xx disassembler" on Windows. */
 export const DXA_VERSION = /^(?:.*[\\/])?dxa(?:\.exe)? v\d/i;

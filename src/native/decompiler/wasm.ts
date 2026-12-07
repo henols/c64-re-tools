@@ -3,7 +3,7 @@
 // A panic in the module traps: the instance is then dropped and the next
 // load makes a new one.
 
-import { describeError, Refusal } from "../../errors.ts";
+import { describeError, Refusal } from "@henols/c64-core/errors.ts";
 import { C64RT_WASM } from "./c64rt-wasm.ts";
 
 /** The decoder and decompiler, as a result names its tool. */

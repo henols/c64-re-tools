@@ -3,9 +3,9 @@
 // load address; a T64 file holds a directory of PRG files. TAP files hold
 // raw pulses and go through the emulator only.
 
-import { formatC64Address, petsciiNameToText, prgOf } from "#src/c64.ts";
-import { Refusal } from "#src/errors.ts";
-import { hasSignature } from "#src/media.ts";
+import { formatC64Address, petsciiNameToText, prgOf } from "@henols/c64-core/c64.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
+import { hasSignature } from "@henols/c64-core/media.ts";
 
 /** The CRT hardware types this toolkit reads, by type number. */
 export const CRT_TYPES: Record<number, string> = { 0: "normal", 5: "Ocean", 19: "Magic Desk", 32: "EasyFlash" };

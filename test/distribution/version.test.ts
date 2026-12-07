@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { after, test } from "node:test";
 
-import { MANIFESTS, mismatches, packageVersion, releaseOf, set, versionsIn, withVersion } from "../../distribution/version.ts";
+import { MANIFESTS, mismatches, packageManifests, packageVersion, releaseOf, set, versionsIn, withPinnedWorkspace, withVersion } from "../../distribution/version.ts";
 
 const root = resolve(import.meta.dirname, "../..");
 const scratch = mkdtempSync(join(tmpdir(), "c64-re-tools-version-"));
@@ -34,9 +34,18 @@ test("set writes the version into package.json and every manifest, and nothing e
   mkdirSync(copy);
   cpSync(join(root, "package.json"), join(copy, "package.json"));
   cpSync(join(root, ".claude-plugin"), join(copy, ".claude-plugin"), { recursive: true });
+  for (const file of packageManifests(root)) {
+    mkdirSync(dirname(join(copy, file)), { recursive: true });
+    cpSync(join(root, file), join(copy, file));
+  }
   const before = readFileSync(join(copy, "package.json"), "utf8");
   set(copy, "2.0.0-rc.2");
   assert.equal(packageVersion(copy), "2.0.0-rc.2");
   assert.deepEqual(mismatches(copy), []);
-  assert.equal(readFileSync(join(copy, "package.json"), "utf8"), withVersion(before, "2.0.0-rc.2"));
+  assert.equal(readFileSync(join(copy, "package.json"), "utf8"), withPinnedWorkspace(withVersion(before, "2.0.0-rc.2"), "2.0.0-rc.2"));
+  for (const file of packageManifests(copy)) {
+    const text = readFileSync(join(copy, file), "utf8");
+    assert.deepEqual(versionsIn(text), ["2.0.0-rc.2"], file);
+    assert.ok(!text.includes("workspace:"), `${file} pins its workspace dependencies`);
+  }
 });

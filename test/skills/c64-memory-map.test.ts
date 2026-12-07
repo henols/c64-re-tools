@@ -9,8 +9,8 @@ import { after, test } from "node:test";
 
 import { assemble } from "../../src/native/acme.ts";
 import { ACME, findTool } from "../../src/native/discover.ts";
-import { localToolContext } from "../../src/native/local.ts";
-import { Refusal } from "../../src/errors.ts";
+import { localToolContext } from "@henols/c64-core/native/local.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
 import { areaOf, decode, describeAddress, IO, lookup, platformNames, ROM } from "../../src/platform.ts";
 import { readEnvelope, type ScriptEnvelope } from "../kit.ts";
 

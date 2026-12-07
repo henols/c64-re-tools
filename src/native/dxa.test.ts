@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { WireFailure } from "../protocol/messages.ts";
+import { WireFailure } from "@henols/c64-core/protocol/messages.ts";
 import { analyze, DXA_VERSION, dxaArguments, dxaVersion, parseListing, versionLine } from "./dxa.ts";
-import { ProcessSupervisor } from "./processes.ts";
+import { ProcessSupervisor } from "@henols/c64-core/native/processes.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "c64-re-tools-dxa-test-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));

@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { Refusal } from "./errors.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
 import { checkPackedBuilds, leftoverRange, loaderSymbols, packedRanges } from "./loader.ts";
 
 const prg = (start: number, bytes: number[]) => Uint8Array.from([start & 0xff, start >> 8, ...bytes]);

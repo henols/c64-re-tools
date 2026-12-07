@@ -13,14 +13,14 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statS
 import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-import { debugTools } from "../../src/mcp/tools/debug.ts";
-import { executionTools } from "../../src/mcp/tools/execution.ts";
-import { inputTools } from "../../src/mcp/tools/input.ts";
-import { machineTools } from "../../src/mcp/tools/machine.ts";
-import { mediaTools } from "../../src/mcp/tools/media.ts";
-import { memoryTools } from "../../src/mcp/tools/memory.ts";
-import { videoTools } from "../../src/mcp/tools/video.ts";
-import { isoCet } from "../../src/time.ts";
+import { debugTools } from "@henols/vice-mcp/mcp/tools/debug.ts";
+import { executionTools } from "@henols/vice-mcp/mcp/tools/execution.ts";
+import { inputTools } from "@henols/vice-mcp/mcp/tools/input.ts";
+import { machineTools } from "@henols/vice-mcp/mcp/tools/machine.ts";
+import { mediaTools } from "@henols/vice-mcp/mcp/tools/media.ts";
+import { memoryTools } from "@henols/vice-mcp/mcp/tools/memory.ts";
+import { videoTools } from "@henols/vice-mcp/mcp/tools/video.ts";
+import { isoCet } from "@henols/c64-core/time.ts";
 import { detoursSection } from "./detours.ts";
 import { findQuote } from "./kit/c64-field-debug/scripts/note.ts";
 import { quotesSection, skillSizeSection } from "./skill-text.ts";

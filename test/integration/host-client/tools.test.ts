@@ -7,10 +7,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, beforeEach, test } from "node:test";
 
-import { callTool, decodeBasic, inspectDisk } from "../../../src/host-client/tools.ts";
-import { ViceSessionClient } from "../../../src/host-client/vice-session.ts";
-import { startHostServer, type HostServer, type ToolDispatcher } from "../../../src/host/server.ts";
-import { WireFailure } from "../../../src/protocol/messages.ts";
+import { callTool, decodeBasic, inspectDisk } from "@henols/vice-mcp/host-client/tools.ts";
+import { ViceSessionClient } from "@henols/vice-mcp/host-client/vice-session.ts";
+import { startHostServer, type HostServer, type ToolDispatcher } from "@henols/vice-host/server.ts";
+import { WireFailure } from "@henols/c64-core/protocol/messages.ts";
 
 const project = mkdtempSync(join(tmpdir(), "c64-re-tools-tools-"));
 mkdirSync(join(project, "src", "lib"), { recursive: true });
@@ -69,7 +69,7 @@ test("a client that disconnects aborts its tool request", async () => {
     await aborted;
     throw new WireFailure("operation-failed", "aborted");
   });
-  const { HostConnection } = await import("../../../src/host-client/connect.ts");
+  const { HostConnection } = await import("@henols/vice-mcp/host-client/connect.ts");
   const connection = await HostConnection.open({ role: "tool", env });
   connection.send({ type: "request", id: 1, op: "petcat.decode", params: {} } as never, [Buffer.from([1, 8, 0, 0])]);
   await running;

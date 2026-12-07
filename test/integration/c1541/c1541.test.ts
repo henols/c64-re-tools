@@ -8,11 +8,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { ProcessSupervisor } from "../../../src/native/processes.ts";
-import { inspect } from "../../../src/host/tools/c1541.ts";
+import { ProcessSupervisor } from "@henols/c64-core/native/processes.ts";
+import { inspect } from "@henols/vice-host/tools/c1541.ts";
 import { C1541, findTool } from "../../../src/native/discover.ts";
-import { WireFailure } from "../../../src/protocol/messages.ts";
-import { type C1541Params, type C1541Result } from "../../../src/protocol/tools.ts";
+import { WireFailure } from "@henols/c64-core/protocol/messages.ts";
+import { type C1541Params, type C1541Result } from "@henols/c64-core/protocol/tools.ts";
 
 let c1541 = "";
 let skip: string | false = false;

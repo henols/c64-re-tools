@@ -5,10 +5,10 @@
 
 import { parseArgs } from "node:util";
 
-import { oldNodeRefusal, PACKAGE } from "../package.ts";
-import { localToolContext } from "../native/local.ts";
-import { isRefusal } from "../errors.ts";
-import { startTrace } from "../trace.ts";
+import { oldNodeRefusal, PACKAGE } from "@henols/c64-core/package.ts";
+import { localToolContext } from "@henols/c64-core/native/local.ts";
+import { isRefusal } from "@henols/c64-core/errors.ts";
+import { startTrace } from "@henols/c64-core/trace.ts";
 import { runApSdk } from "./ap-sdk.ts";
 import { installedItems, parseTargets, removeDroppedItems, tidyAfterUninstall, type Scope, undoWindsurfProjectMcp, windsurfBefore, withoutWindsurfMcp } from "./cleanup.ts";
 

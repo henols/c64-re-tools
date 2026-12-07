@@ -7,18 +7,18 @@
 import { existsSync } from "node:fs";
 import { posix } from "node:path";
 
-import { formatC64Address, formatC64Byte, formatSprite, formatVicii, parseC64Address } from "#src/c64.ts";
-import { screenText } from "#src/graphics.ts";
-import { runProgram } from "#src/host-client/autostart.ts";
-import { isRefusal, Refusal } from "#src/errors.ts";
-import { readCoverage } from "#src/host-client/coverage.ts";
-import { ACTION_STEP_KINDS, aStep, checkActionStep, checkLocation, checkStepNames, runActionStep, type ActionStep, type ActionStepKind } from "#src/host-client/steps.ts";
-import { readPrg } from "#src/host-client/image.ts";
-import { isInteger, isObject, MAX_MEMORY_READ, MAX_TRACE_FRAMES, MAX_TRACE_HITS, MAX_TRACE_POINTS, TRACE_KINDS, type TraceHit, type TraceKind } from "#src/host-client/tools.ts";
-import { readProjectFile, readProjectJson, writeReported, type Written } from "#src/host-client/transfer.ts";
-import { readMemoryInParts, ViceSessionClient } from "#src/host-client/vice-session.ts";
-import { checkSnapshotFile } from "#src/media.ts";
-import { checkOutputPath, LOCAL_DIRECTORY, PROJECT_DIRECTORY, projectRelative, refuseAbsoluteInFile, resolveProjectPath } from "#src/project.ts";
+import { formatC64Address, formatC64Byte, formatSprite, formatVicii, parseC64Address } from "@henols/c64-core/c64.ts";
+import { screenText } from "@henols/c64-core/graphics.ts";
+import { runProgram } from "@henols/vice-mcp/host-client/autostart.ts";
+import { isRefusal, Refusal } from "@henols/c64-core/errors.ts";
+import { readCoverage } from "@henols/vice-mcp/host-client/coverage.ts";
+import { ACTION_STEP_KINDS, aStep, checkActionStep, checkLocation, checkStepNames, runActionStep, type ActionStep, type ActionStepKind } from "@henols/vice-mcp/host-client/steps.ts";
+import { readPrg } from "@henols/vice-mcp/host-client/image.ts";
+import { isInteger, isObject, MAX_MEMORY_READ, MAX_TRACE_FRAMES, MAX_TRACE_HITS, MAX_TRACE_POINTS, TRACE_KINDS, type TraceHit, type TraceKind } from "@henols/vice-mcp/host-client/tools.ts";
+import { readProjectFile, readProjectJson, writeReported, type Written } from "@henols/vice-mcp/host-client/transfer.ts";
+import { readMemoryInParts, ViceSessionClient } from "@henols/vice-mcp/host-client/vice-session.ts";
+import { checkSnapshotFile } from "@henols/c64-core/media.ts";
+import { checkOutputPath, LOCAL_DIRECTORY, PROJECT_DIRECTORY, projectRelative, refuseAbsoluteInFile, resolveProjectPath } from "@henols/c64-core/project.ts";
 import { namesOf } from "./scenario.ts";
 import { namesStartScreen, passStartScreen } from "./start-screen.ts";
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { isRefusal } from "../errors.ts";
+import { isRefusal } from "@henols/c64-core/errors.ts";
 import { checkDxaResult, checkDecompilerResult, imageRange, seedsInside } from "./types.ts";
 
 test("an analyzer image is a PRG at its load address or 64 KiB from $0000", () => {

@@ -5,8 +5,8 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { runToolOrFail, type ToolContext } from "../native/run.ts";
-import { WireFailure } from "../protocol/messages.ts";
+import { runToolOrFail, type ToolContext } from "@henols/c64-core/native/run.ts";
+import { WireFailure } from "@henols/c64-core/protocol/messages.ts";
 
 /** How long one AP SDK install, update or uninstall may take. */
 const AP_SDK_TIMEOUT_MS = 120_000;

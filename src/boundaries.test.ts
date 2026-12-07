@@ -1,5 +1,11 @@
 // Enforces the dependency rules between the parts of the repository by
-// scanning every import in src/, skills/ and distribution/.
+// scanning every import in src/, packages/, skills/ and distribution/.
+//
+// The areas are those of the modules as an installed skill holds them: the
+// modules of packages/core, packages/vice-host and packages/vice-mcp have the
+// path of src/ below them (vice-host below src/host/). On top of the areas,
+// the packages have their own rules: core imports no other package, and
+// vice-host and vice-mcp import core only, never each other or the root.
 
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -7,7 +13,18 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { test } from "node:test";
 
 const ROOT = resolve(import.meta.dirname, "..");
-const SCANNED = ["src", "skills", "distribution"];
+const SCANNED = ["src", "packages", "skills", "distribution"];
+const PACKAGES = [
+  { name: "@henols/c64-core", directory: "packages/core/src/", logical: "src/", imports: [] as string[] },
+  { name: "@henols/vice-host", directory: "packages/vice-host/src/", logical: "src/host/", imports: ["@henols/c64-core"] },
+  { name: "@henols/vice-mcp", directory: "packages/vice-mcp/src/", logical: "src/", imports: ["@henols/c64-core"] },
+];
+
+/** The path of a file of a package as it has in an installed skill; other paths stay. */
+function logicalPath(path: string): string {
+  const owner = PACKAGES.find((entry) => path.startsWith(entry.directory));
+  return owner === undefined ? path : owner.logical + path.slice(owner.directory.length);
+}
 const AP_SDK = "@jalco/ap-sdk";
 
 /** The ownership area of a repository-relative path, or undefined outside every area. */
@@ -85,10 +102,19 @@ const SKILL_ALLOWED = ["build-name", "loader", "stage", "host-client", "native",
  * Returns a violation message, or undefined when the import is allowed.
  */
 function checkImport(from: string, specifier: string): string | undefined {
-  const source = areaOf(from);
+  const source = areaOf(logicalPath(from));
   if (source === undefined) return undefined;
+  const own = PACKAGES.find((entry) => from.startsWith(entry.directory));
 
-  if (specifier.startsWith("#src/")) return checkTarget(from, source, `src/${specifier.slice("#src/".length)}`);
+  if (specifier.startsWith("#src/")) {
+    if (own !== undefined) return `${from}: a package imports through its own path or @henols/, never through ${specifier}`;
+    return checkTarget(from, source, `src/${specifier.slice("#src/".length)}`);
+  }
+  const named = PACKAGES.find((entry) => specifier.startsWith(`${entry.name}/`));
+  if (named !== undefined) {
+    if (own !== undefined && own.name !== named.name && !own.imports.includes(named.name)) return `${from}: ${own.name} must not import ${named.name}`;
+    return checkTarget(from, source, named.logical + specifier.slice(named.name.length + 1));
+  }
   if (!specifier.startsWith(".")) {
     if (specifier === AP_SDK || specifier.startsWith(`${AP_SDK}/`)) {
       return source === "cli" || source === "distribution"
@@ -98,7 +124,13 @@ function checkImport(from: string, specifier: string): string | undefined {
     return undefined;
   }
 
-  const target = relative(ROOT, resolve(ROOT, dirname(from), specifier)).split(sep).join("/");
+  const realTarget = relative(ROOT, resolve(ROOT, dirname(from), specifier)).split(sep).join("/");
+  const target = logicalPath(realTarget);
+  if (own !== undefined) {
+    const owner = PACKAGES.find((entry) => realTarget.startsWith(entry.directory));
+    if (owner === undefined) return `${from}: a package must not import ${realTarget}, which is outside the packages`;
+    if (owner.name !== own.name && !own.imports.includes(owner.name)) return `${from}: ${own.name} must not import ${owner.name}`;
+  }
   // An installed skill holds its own scripts and a copy of src/ reached through #src/*.
   if (source.startsWith("skill:") && areaOf(target) !== source) return `${from}: a skill reaches src/ through #src/, never through ${specifier}`;
   return checkTarget(from, source, target);
@@ -185,6 +217,11 @@ test("checkImport refuses every forbidden direction", () => {
     ["distribution/plugin.ts", "../src/trace.ts"],
     ["skills/c64-disk/scripts/disk.ts", "#src/trace.ts"],
     ["src/graphics.ts", "./host/vice/screen.ts"],
+    ["packages/core/src/c64.ts", "@henols/vice-host/main.ts"],
+    ["packages/vice-host/src/server.ts", "@henols/vice-mcp/mcp/server.ts"],
+    ["packages/vice-mcp/src/mcp/server.ts", "@henols/vice-host/server.ts"],
+    ["packages/vice-mcp/src/host-client/tools.ts", "../../../../src/script.ts"],
+    ["packages/vice-host/src/server.ts", "#src/c64.ts"],
     ["src/mcp/server.ts", "../graphics.ts"],
   ];
   for (const [from, specifier] of refused) {
@@ -195,6 +232,9 @@ test("checkImport refuses every forbidden direction", () => {
 test("checkImport accepts every allowed direction", () => {
   const accepted: Array<[string, string]> = [
     ["src/mcp/server.ts", "../host-client/vice-session.ts"],
+    ["packages/vice-mcp/src/mcp/server.ts", "@henols/c64-core/c64.ts"],
+    ["packages/vice-host/src/server.ts", "@henols/c64-core/protocol/messages.ts"],
+    ["skills/c64-disk/scripts/disk.ts", "@henols/vice-mcp/host-client/tools.ts"],
     ["src/host/vice/session.ts", "../../graphics.ts"],
     ["skills/c64-docs/scripts/docs.ts", "#src/graphics.ts"],
     ["src/mcp/tools/memory.ts", "../../c64.ts"],

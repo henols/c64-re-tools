@@ -2,10 +2,10 @@
 // Host Runtime and extracts files into the project. T64 tape files and CRT
 // cartridge files are read locally: no host tool reads them.
 
-import { formatC64Address, hexWord, prgOf } from "#src/c64.ts";
-import { isRefusal, Refusal } from "#src/errors.ts";
-import { DISK_BLOCK_BYTES, DISK_IMAGE_TYPES, inspectDisk, MAX_DISK_SECTORS } from "#src/host-client/tools.ts";
-import { readProjectFile, writeReported } from "#src/host-client/transfer.ts";
+import { formatC64Address, hexWord, prgOf } from "@henols/c64-core/c64.ts";
+import { isRefusal, Refusal } from "@henols/c64-core/errors.ts";
+import { DISK_BLOCK_BYTES, DISK_IMAGE_TYPES, inspectDisk, MAX_DISK_SECTORS } from "@henols/vice-mcp/host-client/tools.ts";
+import { readProjectFile, writeReported } from "@henols/vice-mcp/host-client/transfer.ts";
 import { OPTIONS, reply, runScript, type Call, type SubjectSpec } from "#src/script.ts";
 import { parseCrt, parseT64, tapeFile } from "./lib/containers.ts";
 

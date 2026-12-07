@@ -6,8 +6,8 @@
 // its bytes from the separation. Evidence only: nothing here decides what a
 // leftover is or who made it.
 
-import { type AddressRange, basicLineText, mergeRanges, subtract } from "#src/c64.ts";
-import { MNEMONICS } from "#src/opcodes.ts";
+import { type AddressRange, basicLineText, mergeRanges, subtract } from "@henols/c64-core/c64.ts";
+import { MNEMONICS } from "@henols/c64-core/opcodes.ts";
 import type { CodeReach } from "#src/knowledge/code-reach.ts";
 import type { Access, Separation } from "#src/knowledge/separate.ts";
 

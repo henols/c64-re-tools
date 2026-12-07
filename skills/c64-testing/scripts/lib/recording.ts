@@ -11,20 +11,20 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 
-import { Refusal } from "#src/errors.ts";
-import { type AddressRange, c64AddressOf, COVERAGE, formatC64Address, formatC64RangeFields, hexWord, inRanges, parseC64Address, rangesWhere } from "#src/c64.ts";
-import { keyTaps, type KeyTap } from "#src/c64-keys.ts";
-import { READY_FRAMES } from "#src/host-client/entry-state.ts";
-import { ACTION_STEP_KINDS, checkActionStep, keyboardBytes, stepKind, type ActionStep, type Location } from "#src/host-client/steps.ts";
-import { isInteger, isObject } from "#src/host-client/tools.ts";
-import { readProjectFile, readProjectJson, type Written } from "#src/host-client/transfer.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
+import { type AddressRange, c64AddressOf, COVERAGE, formatC64Address, formatC64RangeFields, hexWord, inRanges, parseC64Address, rangesWhere } from "@henols/c64-core/c64.ts";
+import { keyTaps, type KeyTap } from "@henols/c64-core/c64-keys.ts";
+import { READY_FRAMES } from "@henols/vice-mcp/host-client/entry-state.ts";
+import { ACTION_STEP_KINDS, checkActionStep, keyboardBytes, stepKind, type ActionStep, type Location } from "@henols/vice-mcp/host-client/steps.ts";
+import { isInteger, isObject } from "@henols/vice-mcp/host-client/tools.ts";
+import { readProjectFile, readProjectJson, type Written } from "@henols/vice-mcp/host-client/transfer.ts";
 import { entryMemory, programImage } from "#src/knowledge/program.ts";
 import { RECORDING_FILES } from "#src/knowledge/recording-files.ts";
 import { LOADER_JUMP, startScreenLabels } from "#src/knowledge/start-screen.ts";
-import { refuseAbsoluteInFile } from "#src/project.ts";
+import { refuseAbsoluteInFile } from "@henols/c64-core/project.ts";
 import { sha256 } from "#src/knowledge/text.ts";
 import { PAL_FRAME_CYCLES, type C64RunSession, type CoreStatus } from "#src/native/c64run.ts";
-import type { Workspace } from "#src/native/staging.ts";
+import type { Workspace } from "@henols/c64-core/native/staging.ts";
 import { listed } from "#src/script.ts";
 import { namesOf, type Outcome } from "./scenario.ts";
 

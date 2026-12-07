@@ -9,11 +9,11 @@
 // placement of pieces in free ranges, which the packed form and the show
 // stage of a start screen use.
 
-import { type AddressRange, formatC64Address, formatC64Range, hexWord, prgOf, prgRange, subtract } from "./c64.ts";
+import { type AddressRange, formatC64Address, formatC64Range, hexWord, prgOf, prgRange, subtract } from "@henols/c64-core/c64.ts";
 import { compareBuild, mergedPrograms } from "./compare.ts";
-import { Refusal } from "./errors.ts";
+import { Refusal } from "@henols/c64-core/errors.ts";
 import { pack } from "./native/exomizer.ts";
-import type { ToolContext } from "./native/run.ts";
+import type { ToolContext } from "@henols/c64-core/native/run.ts";
 import { type AssembledSymbol, symbolValue, symbolValues } from "./native/types.ts";
 
 /** The label of the copier in loader.asm. In the packed form, its address is the copier address, where the unpack jumps. */

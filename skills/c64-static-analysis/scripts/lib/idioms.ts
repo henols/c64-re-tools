@@ -21,7 +21,7 @@
 // skip hides whole instructions in its 2 operand bytes: one of 2 bytes or two
 // of 1 byte. A $2c in an instruction that a run executed is an operand, not a BIT.
 
-import { COVERAGE, instructionLength, type ReferenceKind } from "#src/c64.ts";
+import { COVERAGE, instructionLength, type ReferenceKind } from "@henols/c64-core/c64.ts";
 import type { NormalizedFindings } from "#src/knowledge/import.ts";
 import { CODE_REGION_TYPES, type RegionType } from "#src/knowledge/schema.ts";
 import type { ImageByte } from "./coverage.ts";
