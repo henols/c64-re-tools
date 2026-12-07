@@ -15,7 +15,7 @@ documents, plans or decision numbers to the repository.
 
 ## Commands
 
-Node ≥ 24 and pnpm (installed by hand; `packageManager` pins the version) are required.
+Node ≥ 22.18 and pnpm (installed by hand; `packageManager` pins the version) are required.
 
 ```
 pnpm host        # the Host Runtime from this checkout, in the foreground

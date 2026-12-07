@@ -33,8 +33,12 @@ permissions:
 
 jobs:
   test:
-    name: test (ubuntu-latest)
+    name: test (ubuntu-latest, Node.js ${{ matrix.node }})
     if: github.ref_type != 'tag'
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22", "24"]
     runs-on: ubuntu-latest
     # The tests take a few minutes; a test that hangs fails the run here, not after six hours.
     timeout-minutes: 15
@@ -46,7 +50,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version: ${{ matrix.node }}
           cache: pnpm
 
       - name: Install dependencies
@@ -69,7 +73,7 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version: "22"
           cache: pnpm
       - run: pnpm install --frozen-lockfile
 
@@ -181,7 +185,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version: "22"
 
       - name: Set the version of the release tag
         id: tag
@@ -218,7 +222,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version: "22"
           registry-url: "https://registry.npmjs.org"
 
       - name: Use npm 11.5.1 or later (trusted publishing)
