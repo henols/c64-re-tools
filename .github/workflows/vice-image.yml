@@ -1,0 +1,165 @@
+name: VICE image
+
+# Builds the headless VICE service image and pushes it to
+# ghcr.io/<owner>/vice-host for linux/amd64 only.
+#   push to main   sha-<short>, one immutable tag per commit
+#   release tag    vX.Y.Z or vX.Y.Z-rc.N, after the CI run of that commit on main passed
+#   pull request   builds and smoke-tests the image; pushes nothing
+# No tag is ever called latest. A tag that GITHUB_TOKEN creates does not start a
+# workflow, so CI dispatches this workflow at a stable tag it creates.
+# VICE_REVISION is the SVN revision of VICE (r45971 or later).
+
+on:
+  push:
+    branches: [main]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+", "v[0-9]+.[0-9]+.[0-9]+-*"]
+  pull_request:
+    branches: [main]
+    paths: ["docker/vice-host/**", ".dockerignore", "src/**", "package.json", "pnpm-lock.yaml", ".github/workflows/vice-image.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/vice-host
+  VICE_REVISION: "46290"
+
+jobs:
+  gate:
+    # A release tag needs a passed CI run of the same commit on main.
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check the tag
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "$GITHUB_REF_NAME is not on main. Tag a commit of main." >&2
+            exit 1
+          fi
+      - name: Find the passed CI run of the commit on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          run="$(gh run list --workflow ci.yml --branch main --event push --commit "$GITHUB_SHA" --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+          if [ -z "$run" ]; then
+            echo "CI did not run on main for $GITHUB_SHA." >&2
+            exit 1
+          fi
+          gh run watch "$run" --exit-status --interval 10 > /dev/null || { echo "CI run $run did not pass." >&2; exit 1; }
+
+  build:
+    needs: [gate]
+    # The gate is skipped (not failed) on a branch run.
+    if: ${{ !cancelled() && !failure() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Set the version
+        id: version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "service=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "service=0.0.0-sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          fi
+          echo "pair=${{ matrix.platform }}" | tr / - >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@v3
+        if: github.event_name != 'pull_request'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Build
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/vice-host/Dockerfile
+          platforms: ${{ matrix.platform }}
+          build-args: |
+            SERVICE_VERSION=${{ steps.version.outputs.service }}
+            VICE_REVISION=${{ env.VICE_REVISION }}
+            VCS_REF=${{ github.sha }}
+          load: ${{ github.event_name == 'pull_request' }}
+          tags: ${{ github.event_name == 'pull_request' && 'vice-host:pr' || '' }}
+          outputs: ${{ github.event_name != 'pull_request' && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.IMAGE) || '' }}
+          cache-from: type=gha,scope=vice-${{ steps.version.outputs.pair }}
+          cache-to: type=gha,scope=vice-${{ steps.version.outputs.pair }},mode=max
+
+      - name: Smoke test
+        if: github.event_name == 'pull_request'
+        run: |
+          docker run --rm vice-host:pr --version | tee version.json
+          jq -e --arg rev "$VICE_REVISION" '.viceRevision == ($rev | tonumber) and .viceRevision >= 45971' version.json
+          docker run -d --name host --read-only --tmpfs /tmp --cap-drop ALL vice-host:pr
+          for _ in $(seq 1 30); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' host)" = healthy ] && exit 0
+            sleep 2
+          done
+          docker logs host
+          exit 1
+
+      - name: Keep the digest
+        if: github.event_name != 'pull_request'
+        run: |
+          mkdir -p "$RUNNER_TEMP/digests"
+          digest="${{ steps.build.outputs.digest }}"
+          touch "$RUNNER_TEMP/digests/${digest#sha256:}"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: digest-${{ steps.version.outputs.pair }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name != 'pull_request'
+    needs: [build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: ${{ runner.temp }}/digests
+          pattern: digest-*
+          merge-multiple: true
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Tag the multi-arch image
+        working-directory: ${{ runner.temp }}/digests
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            tag="sha-${GITHUB_SHA::7}"
+          fi
+          docker buildx imagetools create -t "$IMAGE:$tag" $(printf "$IMAGE@sha256:%s " *)
+          docker buildx imagetools inspect "$IMAGE:$tag"
