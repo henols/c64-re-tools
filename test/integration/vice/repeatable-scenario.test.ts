@@ -24,7 +24,7 @@ const project = scratchDir("scenario");
 async function scenario(client: Client) {
   // The reset stops at the reset vector and says where.
   assert.deepEqual(await toolResult(client, "c64_reset", { mode: "hard" }), { state: "stopped", pc: "$fce2" });
-  const loaded = await toolResult(client, "c64_program_load", { path: "build/counter.prg" });
+  const loaded = await toolResult(client, "c64_program_load", { path: join(project, "build", "counter.prg") });
   assert.deepEqual(loaded, { state: "stopped", loadAddress: "$c000", size: joystickCounterPrg.length - 2 });
   await callTool(client, "c64_registers", { action: "write", values: { pc: "$c000" } });
   await callTool(client, "c64_joystick", { port: 2, direction: "left" });

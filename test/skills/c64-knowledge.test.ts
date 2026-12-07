@@ -42,7 +42,7 @@ function items<T = Record<string, unknown>>(list: unknown): T[] {
 
 /** A listing source of the bytes and the regions, without names, comments, operands and references unless `more` gives them. */
 function sourceOf(bytes: ReadonlyMap<number, number>, regions: ListingSource["regions"], more: Partial<ListingSource> = {}): ListingSource {
-  return { byteAt: (address) => bytes.get(address), nameOf: () => undefined, secondNames: () => [], regions, comments: () => ({ line: [] }), operand: () => undefined, references: () => ({ in: 0, out: 0 }), ...more };
+  return { byteAt: (address) => bytes.get(address), symbolOf: () => undefined, secondNames: () => [], regions, comments: () => ({ line: [] }), operand: () => undefined, references: () => ({ in: 0, out: 0 }), ...more };
 }
 
 describe("c64-knowledge", { concurrency: availableParallelism() }, () => {
@@ -188,7 +188,11 @@ describe("c64-knowledge", { concurrency: availableParallelism() }, () => {
     writeFileSync(join(runs, "m.bin"), run);
     const sha = () => createHash("sha256").update(readFileSync(join(runs, "m.bin"))).digest("hex");
     const first = sha();
-    assert.deepEqual((await knowledge(root, "coverage", "runs/m.bin")).json.imported, ["runs/m.bin"]);
+    // A comment where the execute of the runs changed comes back for a check of its claims.
+    await knowledge(root, "comment", "$0400", "side", "no run executes this");
+    const imported = (await knowledge(root, "coverage", "runs/m.bin")).json;
+    assert.deepEqual(imported.imported, ["runs/m.bin"]);
+    assert.deepEqual(items<{ address: string; executed: boolean }>(imported.commentsToCheck).map(({ address, executed }) => ({ address, executed })), [{ address: "$0400", executed: true }]);
     assert.deepEqual((await knowledge(root, "coverage", "./runs/m.bin")).json.known, ["runs/m.bin"], "./runs/m.bin is the same map");
     const drive = await knowledge(root, "coverage", "runs/m.bin", "--space", "drive8");
     assert.deepEqual(drive.json.imported, ["runs/m.bin"], "the map is not yet in drive8");
@@ -196,7 +200,9 @@ describe("c64-knowledge", { concurrency: availableParallelism() }, () => {
     // The map changes and is imported again: the evidence is the new import.
     run[0x0500] = COVERAGE.ramRead;
     writeFileSync(join(runs, "m.bin"), run);
-    assert.deepEqual((await knowledge(root, "coverage", "runs/m.bin")).json.imported, ["runs/m.bin"]);
+    const read = (await knowledge(root, "coverage", "runs/m.bin")).json;
+    assert.deepEqual(read.imported, ["runs/m.bin"]);
+    assert.equal(read.commentsToCheck, undefined, "a read changes no execute");
     const evidenceOf = async (...args: string[]) => {
       const cited = await knowledge(root, "rename", "$0400", "start", ...args);
       assert.equal(cited.status, 0, JSON.stringify(cited.json));
@@ -305,6 +311,18 @@ describe("c64-knowledge", { concurrency: availableParallelism() }, () => {
     writeFileSync(join(root, ".c64-re-tools", "local", "other.prg"), readFileSync(join(root, "other.prg")));
     assert.equal((await knowledge(root, "release", "V2", "--file", ".c64-re-tools/local/other.prg")).status, 0);
     assert.match(readFileSync(join(root, ".c64-re-tools", "knowledge", "release_memory.jsonl"), "utf8"), /"label":"V2","at":"\$8100","bytes":"e6fbd002e6fca9018d20d0"/);
+    // A capture in local/ names the PRG that it ran: the release cites that PRG, and takes its bytes from the capture.
+    const captured = join(root, ".c64-re-tools", "local", "capture");
+    mkdirSync(captured, { recursive: true });
+    const memory = Buffer.alloc(0x10000);
+    readFileSync(join(root, "other.prg")).copy(memory, 0x8100, 2);
+    writeFileSync(join(captured, "image.bin"), memory);
+    const programSha256 = createHash("sha256").update(readFileSync(join(root, "other.prg"))).digest("hex");
+    const capturedImage = (file: string) => writeFileSync(join(captured, "image.json"), JSON.stringify({ program: { file, sha256: programSha256 }, entry: "$8100", segments: [{ start: "$8100", end: "$810a" }], image: "image.bin" }));
+    capturedImage("./releases/../other.prg");
+    const fromCapture = (await knowledge(root, "release", "V3", "--file", ".c64-re-tools/local/capture/image.json")).json as { release: Record<string, unknown>; bytes: number };
+    assert.deepEqual([fromCapture.release.file, fromCapture.release.sha256, fromCapture.bytes], ["other.prg", programSha256, 11], "the project path in one spelling");
+    assert.match(readFileSync(join(root, ".c64-re-tools", "knowledge", "release_memory.jsonl"), "utf8"), /"label":"V3","at":"\$8100","bytes":"e6fbd002e6fca9018d20d0"/);
     assert.equal((await knowledge(root, "switch", "CRACK", "--kind", "crack", "--comment", "A white border.")).status, 0);
     assert.equal((await knowledge(root, "switch", "FIX_BORDER", "--kind", "fix", "--releases", "V2")).status, 0);
     writeFileSync(join(root, "crack.asm"), "  lda #1\n  sta $d020\n");
@@ -330,7 +348,7 @@ describe("c64-knowledge", { concurrency: availableParallelism() }, () => {
     assert.equal((await atOne(root, "$8103") as { macroUse: { text: string } }).macroUse.text, "+inc16 ptr");
   });
 
-  test("join shows the batches of parallel agents as one list of writes, and with --apply writes it as one revision", async () => {
+  test("join shows one batch or the batches of parallel agents as one list of writes, and with --apply writes it as one revision", async () => {
     const root = project();
     // The Bruce Lee run: each agent named its own range; batch b owns $1000-$1fff.
     writeFileSync(join(root, "a.json"), JSON.stringify({ owner: { start: "$0200", end: "$0fff" }, ops: [{ op: "rename", address: "$0400", name: "cold_start", kind: "routine" }, { op: "rename", address: "$1000", name: "draw_room_a" }] }));
@@ -344,6 +362,9 @@ describe("c64-knowledge", { concurrency: availableParallelism() }, () => {
     assert.deepEqual(shown.choices, [{ what: "name", at: "$1000", kept: { file: "b.json", value: "draw_room (routine)" }, left: [{ file: "a.json", value: "draw_room_a" }] }]);
     assert.equal(joined.envelope.nextAction, `node ${script} join a.json b.json --apply --project ${root}`, "the next command writes the joined batches from any directory");
     assert.equal(existsSync(join(root, ".c64-re-tools")), false, "join without --apply writes no knowledge");
+    const one = await knowledge(root, "join", "b.json");
+    assert.equal(one.status, 0, JSON.stringify(one.json));
+    assert.deepEqual(items(one.json.writes), [{ op: "rename", address: "$1000", name: "draw_room", kind: "routine" }, { op: "comment", address: "$1000", placement: "line", text: "Draws the room." }], "one batch, as one agent wrote it");
 
     const clash = await knowledge(root, "join", "a.json", "c.json", "--apply");
     assert.equal(clash.status, 2);
@@ -356,6 +377,11 @@ describe("c64-knowledge", { concurrency: availableParallelism() }, () => {
     const { revision, ...rest } = written.json;
     assert.equal(typeof revision, "string");
     assert.deepEqual(rest, { writes: 3, replaced: [], repeated: 0, choices: shown.choices });
+    // Without --apply, the writes run as a trial: the knowledge refuses a write as with --apply.
+    writeFileSync(join(root, "d.json"), JSON.stringify([{ op: "uncomment", address: "$3000", placement: "side" }]));
+    const refused = (await knowledge(root, "join", "d.json")).json.error as { code: string; message: string };
+    assert.equal(refused.code, "not-found");
+    assert.match(refused.message, /^Write 1: There is no side comment at \$3000\./);
   });
 
   test("listing reads the program and the coverage in the knowledge", async () => {
@@ -423,12 +449,92 @@ describe("c64-knowledge", { concurrency: availableParallelism() }, () => {
     // $4000 LDA $432F, $4003 STA $0319, $4006 LDA $4100: a two-byte table at $432E, the high byte of NMINV, and a code region.
     const bytes = new Map([0xad, 0x2f, 0x43, 0x8d, 0x19, 0x03, 0xad, 0x00, 0x41, 0x00, 0x00].map((value, offset) => [0x4000 + offset, value]));
     for (const address of [0x432e, 0x432f, 0x4100, 0x4101]) bytes.set(address, 0);
-    const names = new Map([[0x432e, "fireball_active"], [0x0318, "NMINV"], [0x4100, "main"]]);
+    const names = new Map([[0x432e, "fireball_active"], [0x4100, "main"]]);
     const source = sourceOf(bytes, [{ start: 0x4000, end: 0x4008, type: "code" }, { start: 0x4100, end: 0x4101, type: "code" }, { start: 0x432e, end: 0x432f, type: "bytes" }], {
-      nameOf: (address) => names.get(address),
+      symbolOf: (address) => names.get(address),
+      platformOf: (address) => (address === 0x0318 ? "NMINV" : undefined),
       entryStart: (address) => (address === 0x0319 ? 0x0318 : undefined),
     });
     assert.deepEqual(listing(source, 0x4000, 0x4008).map((line) => line.text), ["lda fireball_active+1", "sta NMINV+1", "lda main"]);
+  });
+
+  test("listing gives no platform label to RAM in the I/O area of the image, and no platform name to a data region, as c64-source does", async () => {
+    // $c000 STA $d020 / STA $d900 / RTS; the image holds RAM at $d000-$d001 and $d900 in one region from $d000.
+    const bytes = new Map([0x8d, 0x20, 0xd0, 0x8d, 0x00, 0xd9, 0x60].map((value, offset) => [0xc000 + offset, value]));
+    for (const [address, value] of [[0xd000, 1], [0xd001, 2], [0xd900, 3]] as const) bytes.set(address, value);
+    const platform = new Map([[0xd000, "SP0X"], [0xd001, "SP0Y"], [0xd020, "EXTCOL"]]);
+    const source: ListingSource = {
+      byteAt: (address) => bytes.get(address),
+      symbolOf: () => undefined,
+      platformOf: (address) => platform.get(address),
+      io: { start: 0xd000, end: 0xdfff },
+      secondNames: () => [],
+      regions: [{ start: 0xc000, end: 0xc006, type: "code" }, { start: 0xd000, end: 0xdbff, type: "bytes" }],
+      comments: () => ({ line: [] }),
+      operand: () => undefined,
+      references: () => ({ in: 0, out: 0 }),
+    };
+    assert.deepEqual(listing(source, 0xc000, 0xc006).map((line) => line.text), ["sta EXTCOL", "sta $d900", "rts"], "an access names the register; colour RAM is no SP0X+2304");
+    assert.deepEqual(listing(source, 0xd000, 0xd001).map((line) => [line.label, line.text]), [[undefined, "!byte $01,$02"]]);
+  });
+
+  test("listing names only the platform of the ROMs that the program uses, and a range outside the program gets a hint with its segments", async () => {
+    const root = project();
+    // $1000 JSR $ffd2 / STA $d020 / RTS.
+    writeFileSync(join(root, "game.prg"), Buffer.from([0x00, 0x10, 0x20, 0xd2, 0xff, 0x8d, 0x20, 0xd0, 0x60]));
+    assert.equal((await knowledge(root, "image", "game.prg")).status, 0);
+    assert.equal((await knowledge(root, "classify", "$1000-$1006", "code")).status, 0);
+    const texts = async () => items<string>((await knowledge(root, "listing", "$1000-$1006")).json.lines);
+    assert.deepEqual(await texts(), ["$1000  20 d2 ff  jsr CHROUT", "$1003  8d 20 d0  sta EXTCOL", "$1006  60  rts"], "without coverage or entry state, the program uses both ROMs");
+    // A run that executed no ROM code: the KERNAL names are gone, the I/O registers stay.
+    const coverage = new Uint8Array(0x10000);
+    coverage[0x1000] = COVERAGE.ramExecute;
+    writeFileSync(join(root, "run.bin"), coverage);
+    assert.equal((await knowledge(root, "coverage", "run.bin")).status, 0);
+    assert.deepEqual((await texts()).map((line) => line.split("  ").at(-1)), ["jsr $ffd2", "sta EXTCOL", "rts"]);
+    const outside = (await knowledge(root, "listing", "$2000-$20ff"));
+    assert.equal(outside.status, 0);
+    assert.equal((outside.json.lines as { count: number }).count, 0);
+    assert.match(outside.envelope.hint ?? "", /\$1000-\$1006/);
+    assert.equal((await knowledge(root, "listing", "$1000-$1006")).envelope.hint, undefined);
+  });
+
+  test("listing shows the bytes of the entry state at $0002-$03ff as the analyzers read them, and the hint names them", async () => {
+    const root = project();
+    // The segment: $c000 JSR $0080 / RTS. The entry state: $0080 LDA $90 / RTS, and $07 at $0090.
+    const capture = join(root, ".c64-re-tools", "local", "capture");
+    mkdirSync(capture, { recursive: true });
+    const memory = Buffer.alloc(0x10000);
+    memory.set([0x20, 0x80, 0x00, 0x60], 0xc000);
+    writeFileSync(join(capture, "image.bin"), memory);
+    writeFileSync(join(capture, "image.json"), JSON.stringify({ entry: "$c000", segments: [{ start: "$c000", end: "$c003" }], image: "image.bin" }));
+    const zeroPage = Buffer.alloc(0x100);
+    zeroPage.set([0xa5, 0x90, 0x60], 0x80);
+    zeroPage[0x90] = 0x07;
+    const pages = { $0000: zeroPage.toString("hex"), $0100: "00".repeat(256), $0200: "00".repeat(256), $0300: "00".repeat(256) };
+    writeFileSync(join(capture, "entry_state.json"), JSON.stringify({ registers: { pc: "$c000", a: 0, x: 0, y: 0, sp: 0xf6, flags: { i: true } }, cpuPort: { $00: 0x2f, $01: 0x37 }, pages, differsFromReset: [] }));
+    assert.equal((await knowledge(root, "image", ".c64-re-tools/local/capture/image.json")).status, 0);
+    writeFileSync(
+      join(root, "batch.json"),
+      JSON.stringify([
+        { op: "rename", address: "$0080", name: "read_frames", kind: "routine" },
+        { op: "rename", address: "$0090", name: "frame_count", kind: "data" },
+        { op: "classify", start: "$0080", end: "$0082", type: "code" },
+        { op: "comment", address: "$0080", placement: "side", text: "Reads the frame count." },
+      ]),
+    );
+    assert.equal((await knowledge(root, "apply", "batch.json")).status, 0);
+    const coverage = new Uint8Array(0x10000);
+    coverage[0x0080] = COVERAGE.ramExecute;
+    writeFileSync(join(root, "run.bin"), coverage);
+    assert.equal((await knowledge(root, "coverage", "run.bin")).status, 0);
+    const listed = (await knowledge(root, "listing", "$0080-$0082"));
+    assert.deepEqual(items<string>(listed.json.lines), ["$0080  a5 90  x  read_frames: lda frame_count  ; Reads the frame count.", "$0082  60  -  rts"]);
+    assert.equal(listed.envelope.hint, undefined);
+    assert.equal(
+      (await knowledge(root, "listing", "$0400-$04ff")).envelope.hint,
+      "The range $0400-$04ff is outside the program. The program has bytes only in $0002-$03ff, $c000-$c003 (the segments, and $0002-$03ff of the entry state). Give a range in one of them.",
+    );
   });
 
   test("listing writes a table of words or addresses as its values with the names of the targets, as c64-source does", () => {
@@ -436,7 +542,7 @@ describe("c64-knowledge", { concurrency: availableParallelism() }, () => {
     const table = [0x00, 0x30, 0x10, 0x30, 0xff, 0xff, 0x30, 0x31, 0x34, 0x12, 0x56];
     const bytes = new Map(table.map((value, offset) => [0x2000 + offset, value]));
     const names = new Map([[0x3000, "room_a"], [0x3100, "handler"]]);
-    const source = sourceOf(bytes, [{ start: 0x2000, end: 0x2003, type: "addresses" }, { start: 0x2004, end: 0x2007, type: "rts-addresses-split" }, { start: 0x2008, end: 0x200a, type: "words" }], { nameOf: (address) => names.get(address) });
+    const source = sourceOf(bytes, [{ start: 0x2000, end: 0x2003, type: "addresses" }, { start: 0x2004, end: 0x2007, type: "rts-addresses-split" }, { start: 0x2008, end: 0x200a, type: "words" }], { symbolOf: (address) => names.get(address) });
     assert.deepEqual(
       listing(source, 0x2000, 0x200a).map((line) => [line.address, line.text]),
       [
@@ -549,6 +655,7 @@ describe("c64-knowledge", { concurrency: availableParallelism() }, () => {
     const one = withVerdict(sample, undefined, { address: "$2100", verdict: "unsure", why: "a run of room 2" });
     const two = withVerdict(sample, one, { address: "$2000", placement: "side", verdict: "wrong", class: "bits", why: "AND #$7f", text: "Clears bit 7." });
     const again = withVerdict(sample, two, { address: "$2100", verdict: "correct" });
+    assert.equal(withVerdict(sample, undefined, { address: "$2100", verdict: "correct", why: "a run of room 2" }).items[0]!.why, "a run of room 2", "a correct verdict can have --why");
     assert.deepEqual(again.items.map((item) => [item.address, item.placement, item.verdict]), [["$2000", "side", "wrong"], ["$2100", "line", "correct"]], "a new verdict replaces the earlier one, in the order of the sample");
     const result = checkResult(sample, again);
     assert.deepEqual([result.sampled, result.checked, result.correct, result.wrong, result.unsure], [3, 2, 1, 1, 0]);

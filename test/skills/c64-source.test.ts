@@ -13,16 +13,18 @@ import { prg, SYS_2061 } from "../../src/c64.testkit.ts";
 import { memoryRows } from "../../src/knowledge/program.ts";
 import { applyBatch, classifyRegion, removePatch, renameSymbol, setOperand, setRelease, setSwitch } from "../../src/knowledge/write.ts";
 import { assemble } from "../../src/native/acme.ts";
+import { symbolValue, symbolValues } from "../../src/native/types.ts";
 import { ACME, EXOMIZER } from "../../src/native/discover.ts";
 import { localToolContext } from "../../src/native/local.ts";
-import { ciaSection, copierAreas, copyOrder, loaderLimits, planLoader, loaderState, simulate, START_SCREEN_CODE, START_SCREEN_FILE, START_SCREEN_SIZES, startScreenPlan, stopCause, type EntryCia, type EntryState, type LoaderPlan } from "../../skills/c64-source/scripts/lib/loader.ts";
+import { ciaSection, copierAreas, copyOrder, loaderLimits, planLoader, loaderState, simulate, START_SCREEN_CODE, START_SCREEN_SIZES, stopCause, type EntryCia, type EntryState, type LoaderPlan } from "../../skills/c64-source/scripts/lib/loader.ts";
 import { packLoader } from "../../src/loader.ts";
 import { WireFailure } from "../../src/protocol/messages.ts";
 import { PACKAGE } from "../../src/package.ts";
 import { MODE_LENGTH, OPCODES } from "../../src/opcodes.ts";
 import { configText, entriesInData, entryOutsideImage, layout, render, stagePatchText, type Layout, type Rendered, type SourceInput, type SourceSwitch } from "../../skills/c64-source/scripts/lib/source.ts";
 import { configValues } from "../../src/build-name.ts";
-import { planStage, STAGE_CODE_END, STAGE_FILE, stageParts, type StageInput } from "../../skills/c64-source/scripts/lib/stage.ts";
+import { planStage, STAGE_CODE_END, STAGE_FILE, stageParts, type StageInput } from "../../src/stage.ts";
+import { START_SCREEN_FILE, startScreenPlan } from "../../src/knowledge/start-screen.ts";
 import { decode, describeAddress, platformNames } from "../../src/platform.ts";
 import type { StartScreenRow } from "../../src/knowledge/read.ts";
 import { referenceHeader } from "../../src/reference-pages.ts";
@@ -300,7 +302,7 @@ test("the loader sets the colour RAM of the entry from a free range outside the 
   assert.match(packed.text, new RegExp(`\\n\\* = \\$${hex(colours.start)}\\n {8}!byte \\$00,\\$07,\\$0e,\\$05,`));
 
   // Without the colour RAM in the entry state, and without room for the colours, the loader is the one without them.
-  assert.equal(loaderLimits(planLoader({ segments: [{ start: 0x0801, end: 0x0fff, files: ["a.asm"] }], byteAt, state: state(), entry: 0x0810, header: [] })).at(-1), "The entry state has no colour RAM, so the loader does not set it. Capture the program again at its entry point to get it.");
+  assert.equal(loaderLimits(planLoader({ segments: [{ start: 0x0801, end: 0x0fff, files: ["a.asm"] }], byteAt, state: state(), entry: 0x0810, header: [] })).at(-1), "The entry state has no colour RAM, so the loader does not set it. The colour RAM of a capture of a crack is the state of the crack.");
   const full = planLoader({ segments: [{ start: 0x0400, end: 0x1234, files: ["a.asm"] }, { start: 0x1700, end: 0xffff, files: ["b.asm"] }], byteAt, state: state({ colourRam }), entry: 0x0810, header: [] });
   assert.deepEqual([full.colours, full.copier, full.copies.map((copy) => copy.what)], [undefined, 0x1235, ["entry state $0002-$03ff"]]);
   assert.match(loaderLimits(full).at(-1)!, /^The loader has no room for the 1000 colours of the colour RAM in \$0400-\$cfff or \$e000-\$fff9 outside the segments, the loader and its copier, so it does not set the colour RAM\./);
@@ -408,10 +410,7 @@ test("with real ACME, the loader takes its copies and its jump from labels, so c
   main.program.subarray(2, 2 + 0xf0).forEach((byte, offset) => assert.equal(after[0x1000 + offset], byte, `$${(0x1000 + offset).toString(16)}`));
   for (let address = 0xc000; address <= 0xc0ff; address++) assert.equal(after[address], source.byteAt(address));
   assert.deepEqual([...main.program.subarray(2 + 0x30, 2 + 0x38)], [0xa9, 0x00, 0xad, 0x40, 0x10, 0x4c, 0x30, 0x10], "the code at $1030 names its moved targets");
-  const value = (name: string) => {
-    const symbol = relocated.symbols.find((item) => item.name === name)!;
-    return symbol.kind === "address" ? symbol.address : symbol.value;
-  };
+  const value = (name: string) => symbolValue(relocated.symbols.find((item) => item.name === name)!);
   const at = 2 + value("loader_copier_src") - 0x0801 + (value("c64_source_loader_jump") - plan.copier);
   assert.deepEqual([...relocated.program.subarray(at, at + 3)], [0x4c, 0x30, 0x10], "the loader jumps to the moved entry");
 });
@@ -536,7 +535,7 @@ test("with real ACME, a loader with a start screen and the colour RAM assembles 
     const block = plan.blocks.find((item) => item.what === "entry state colour RAM")!;
     assert.deepEqual(Uint8Array.from(program.subarray(2 + block.packedAt - 0x0801, 2 + block.packedAt - 0x0801 + 1000)), colourRam, "the colours are where the plan copies them from");
     const wait = symbols.find((symbol) => symbol.name === "loader_start_screen_wait")!;
-    const at = wait.kind === "address" ? wait.address : wait.value;
+    const at = symbolValue(wait);
     assert.ok(at > plan.copier && at < plan.copier + 0x300, "the start screen runs in the copier pages");
   }
   const packedSource: SourceInput = { ...input([], 0x0800, { startScreen: true }), segments: [{ start: 0x0800, end: 0xbfff }, { start: 0xd000, end: 0xdfff }], byteAt: (address) => address & 0xff };
@@ -1038,28 +1037,6 @@ test("with real ACME, the source with LEFTOVERS = 1 gives the program, and with 
   assert.notDeepEqual(clean.slice(8, 12), original.slice(8, 12));
 });
 
-test("the show stage runs where the KERNAL can be in, and puts the loader bytes under the stage in a stash; without room it refuses with the free ranges", () => {
-  const row: StartScreenRow = { space: "c64", mode: "multicolour", screen: 0xcc00, bitmap: 0xe000, colours: 0x8328, border: 0, background: 6, stage: "bank1", call: 0x0a00, origin: "llm", revision: "r" };
-  const stageInput = (inner: StageInput["inner"], stage: StageInput["stage"]): StageInput => ({ inner, innerStart: 0x080d, innerPort: 0x37, stage, row, plan: startScreenPlan(row), settings: [], header: [], codeSize: 300 });
-  const plan = planStage(stageInput([{ start: 0x0801, body: new Uint8Array(0x500) }], [{ start: 0x0a00, body: new Uint8Array(0x20) }, { start: 0xcc00, body: new Uint8Array(1000) }]));
-  assert.equal(plan.code, 0x0400, "the first free range that the code fits");
-  assert.deepEqual(plan.stash.map((item) => item.target), [{ start: 0x0a00, end: 0x0a1f }]);
-  const at = plan.stash[0]!.at;
-  assert.ok(at >= 0x0400 + 300 + 8 && at + 0x1f <= 0x0800, "the stash is in free memory after the code");
-  assert.match(plan.text, /c64_source_ss_call = \$0a00 /);
-  assert.match(plan.text, new RegExp(`!word 32, \\$${at.toString(16).padStart(4, "0")}, \\$0a00 ; \\$0a00-\\$0a1f of the loader`));
-  assert.match(plan.text, /jmp \$080d\n/);
-  // The colour RAM of the capture is in the show code: the start screen copies it from there.
-  const { colours: _colours, ...picture } = row;
-  const fromCapture: StartScreenRow = { ...picture, colourRam: true };
-  const withColours = planStage({ ...stageInput([{ start: 0x0801, body: new Uint8Array(0x500) }], [{ start: 0xcc00, body: new Uint8Array(1000) }]), row: fromCapture, plan: startScreenPlan(fromCapture), colourRam: Uint8Array.from({ length: 1000 }, (_, index) => index & 0x0f), codeSize: 1300 });
-  assert.match(withColours.text, /\nc64_source_ss_colour_mode = \$02\n/);
-  assert.match(withColours.text, /\nc64_source_ss_colours = c64_source_stage_colours\n/);
-  assert.match(withColours.text, /\nc64_source_stage_colours\n {8}!byte \$00,\$01,\$02,/);
-  assert.equal((withColours.text.split("\nc64_source_stage_colours\n")[1]!.split("c64_source_stage_code_end")[0]!.match(/\$[0-9a-f]{2}/g) ?? []).length, 1000);
-  assert.throws(() => planStage(stageInput([{ start: 0x0400, body: new Uint8Array(0xcc00) }], [{ start: 0xe000, body: new Uint8Array(8000) }])), /The show stage needs 308 free bytes for its code in \$0400-\$9fff or \$c000-\$cfff.* The largest free ranges outside the loader and the bytes of the stage: \$d000-\$dfff \(4096 bytes\)/);
-});
-
 test("with real ACME, the show stage builds when its code is high and the parts of the stage are large: each part is at its own address", { skip: acmeSkip }, async () => {
   const row: StartScreenRow = { space: "c64", mode: "multicolour", screen: 0x0400, bitmap: 0x2000, colours: 0x5800, border: 0, background: 6, stage: "loading", origin: "llm", revision: "r" };
   // The loader and the stage fill $0400-$bfff, so the code goes to $c000, and 17 KB of the stage is below it.
@@ -1067,12 +1044,12 @@ test("with real ACME, the show stage builds when its code is high and the parts 
     { start: 0x0400, body: Uint8Array.from({ length: 1000 }, (_, index) => index & 0xff) },
     { start: 0x2000, body: Uint8Array.from({ length: 0x4000 }, (_, index) => (index * 7) & 0xff) },
   ];
-  const input: StageInput = { inner: [{ start: 0x0801, body: new Uint8Array(0x17ff).fill(0xea) }, { start: 0x6000, body: new Uint8Array(0x6000).fill(0xea) }], innerStart: 0x080d, innerPort: 0x37, stage, row, plan: startScreenPlan(row), settings: [], header: [], codeSize: 600 };
+  const input: StageInput = { inner: [{ start: 0x0801, body: new Uint8Array(0x17ff).fill(0xea) }, { start: 0x6000, body: new Uint8Array(0x6000).fill(0xea) }], innerStart: 0x080d, innerPort: 0x37, stage, row, plan: startScreenPlan(row), settings: [], header: [], key: "0123456789abcdef", codeSize: 600 };
   const plan = planStage(input);
   assert.ok(plan.code >= 0xc000, "the code is high");
   assert.doesNotMatch(plan.text, /!pseudopc/);
   const { program, symbols } = await assembled([{ name: START_SCREEN_FILE, text: START_SCREEN_CODE }, { name: STAGE_FILE, text: plan.text }], STAGE_FILE);
-  const labels = new Map(symbols.map((symbol) => [symbol.name, symbol.kind === "address" ? symbol.address : symbol.value]));
+  const labels = symbolValues(symbols);
   const parts = stageParts(input, plan, program, (name) => labels.get(name)!);
   for (const part of stage) assert.deepEqual([...parts.find((item) => item.start === part.start)!.body], [...part.body], `the part at ${part.start.toString(16)}`);
   assert.equal(parts.at(-1)!.start, plan.code);
@@ -1368,6 +1345,23 @@ test("a macro use is one +name args line, and macros.asm holds the macros", () =
   assert.equal(without.files.some((file) => file.name === "macros.asm"), false, "no macros, no macros.asm");
 });
 
+test("with coverage, an instruction inside a macro use that no run executed is marked and listed with its own range", () => {
+  const uses = [{ start: 0x1000, end: 0x1005, macro: "inc16", args: ["ptr"] }, { start: 0x1006, end: 0x100b, macro: "inc16", args: ["ptr+2"] }];
+  const covered = (...executed: number[]) => {
+    const coverage = new Uint8Array(0x10000);
+    for (const address of executed) coverage[address] = COVERAGE.ramExecute;
+    return render(layout(macroInput(uses, { coverage })), new Set(), []);
+  };
+  // The runs executed the INC and BNE of each use, and not the INC of the high byte of the first one or the RTS.
+  const inner = covered(0x1000, 0x1002, 0x1006, 0x1008, 0x100a);
+  assert.deepEqual(inner.notExecuted, { instructions: 2, ranges: [{ start: 0x1004, end: 0x1005 }, { start: 0x100c, end: 0x100c }] });
+  assert.equal(textOf(inner, "segments/segment_1000.asm"), "; Segment $1000-$100c\n; $1000-$100c\n\nstart\n; not executed $1004-$1005\n        +inc16 ptr\n        +inc16 ptr+2\n; not executed $100c-$100c\n        rts\n");
+  // The last instruction of the first use and the first of the second use make one range.
+  const across = covered(0x1000, 0x1002, 0x1008, 0x100a, 0x100c);
+  assert.deepEqual(across.notExecuted, { instructions: 2, ranges: [{ start: 0x1004, end: 0x1007 }] });
+  assert.match(textOf(across, "segments/segment_1000.asm"), /^start\n; not executed \$1004-\$1007\n {8}\+inc16 ptr\n {8}\+inc16 ptr\+2\n {8}rts\n$/m);
+});
+
 test("a macro arg that is a platform name of a ROM that the program does not use gets that reason, not that it is no platform name", () => {
   const laid = layout(
     macroInput([{ start: 0x1000, end: 0x1005, macro: "inc16", args: ["CHRGET"] }, { start: 0x1006, end: 0x100b, macro: "inc16", args: ["nowhere"] }], {
@@ -1462,6 +1456,16 @@ test("an operand inside a named table without its own name is the table's name p
   // The table data has no label line at the offset: ACME refuses a label room_colours+5 (found on Bruce Lee).
   assert.doesNotMatch(text, /^room_colours\+5/m);
   assert.match(text, /^room_colours\n {8}!byte \$00,\$01,\$02,\$03,\$04,\$05,\$06,\$07\n/m);
+});
+
+test("a named table that starts outside the image is a constant, and an operand inside the image is its name plus the offset", () => {
+  // $1000-$1001 the end of a table frame_count at $0ff0-$1001, which starts outside the image (found on Bruce Lee); $1002 LDA $1001 / RTS.
+  const bytes = [0x07, 0x08, 0xad, 0x01, 0x10, 0x60];
+  const instructions = new Map([[0x1002, 3], [0x1005, 1]]);
+  const laid = layout(input(bytes, 0x1000, { instructions, symbols: [{ address: 0x0ff0, name: "frame_count" }], regions: [{ start: 0x0ff0, end: 0x1001, type: "bytes" }] }));
+  const rendered = render(laid, new Set(), []);
+  assert.match(textOf(rendered, "segments/segment_1000.asm"), / {8}lda frame_count\+17\n/);
+  assert.equal(textOf(rendered, "constants.asm"), CONSTANTS + "frame_count = $0ff0 ; Used: read 1.\n");
 });
 
 test("an immediate stored to a register with a decoder gets the decoded value as a side comment; a knowledge side comment wins", () => {

@@ -1,6 +1,7 @@
 // The leftovers of c64-provenance: text in PETSCII and screen codes, BASIC
 // lines away from the BASIC start, fills, untouched bytes outside code,
-// copies, and code that nothing reaches and nothing ran.
+// copies, and code that nothing reaches and nothing ran, which is the code of
+// the leftovers of a generated source.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -8,12 +9,16 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { COVERAGE } from "../../src/c64.ts";
+import { ACME } from "../../src/native/discover.ts";
 import { withWrite } from "../../src/knowledge/database.ts";
 import { applyBatch } from "../../src/knowledge/write.ts";
 import { findBasic, findCopies, findFills, findLeftovers, findText } from "../../skills/c64-provenance/scripts/lib/leftovers.ts";
 import { separate } from "../../src/knowledge/separate.ts";
-import { runScriptSync, scratchDir, seededBytes, skillScript } from "../kit.ts";
+import { runScriptSync, scratchDir, seededBytes, skillScript, toolSkip } from "../kit.ts";
 import { importCoverage, importImage } from "../fixtures/program.ts";
+
+const provenance = skillScript("c64-provenance", "provenance.ts");
+const source = skillScript("c64-source", "source.ts");
 
 /** PETSCII bytes of upper-case text, as the C64 shows them after a reset. */
 const petscii = (text: string) => [...text].map((character) => character.charCodeAt(0));
@@ -115,7 +120,7 @@ test("fills of one byte and of a short pattern, copies of earlier bytes", () => 
   assert.deepEqual(findCopies(memory, segments), [{ start: 0x2400, end: 0x24ff, copyOf: 0x2000 }]);
 });
 
-test("residue is untouched bytes without text and fill; dead code and the placement come from the separation", () => {
+test("residue is untouched bytes without text, fill, code regions and dead code; the placement comes from the separation", () => {
   const memory = new Uint8Array(0x10000);
   memory.set(seededBytes(3, 0x7f), 0x1000); // a zero ends the bytes before the text
   memory.set(petscii("VERSION 1.2 BY ME"), 0x1080);
@@ -125,30 +130,50 @@ test("residue is untouched bytes without text and fill; dead code and the placem
   coverage.fill(COVERAGE.ramRead, 0x1000, 0x1040);
   const segments = [{ start: 0x1000, end: 0x10ff }];
   const stages = [{ entry: 0x0810, wrote: [{ start: 0x1000, end: 0x10ff }] }];
-  const separation = separate({ segments, memory, entry: 0x1000, stages, coverage, codeRegions: [{ start: 0x1000, end: 0x1003, type: "code" }, { start: 0x10f0, end: 0x10ff, type: "code" }], references: [] });
-  const found = findLeftovers({ segments, memory, separation });
+  const separation = separate({ segments, memory, entry: 0x1000, stages, coverage, codeRegions: [{ start: 0x1000, end: 0x1003, type: "code" }], references: [] });
+  // The code reach gives the dead code: two blocks that touch are one finding.
+  const found = findLeftovers({ segments, memory, separation, code: { unused: [{ start: 0x10f0, end: 0x10f7 }, { start: 0x10f8, end: 0x10ff }], unknown: [] } });
   assert.deepEqual(found.text.map((item) => [item.start, item.text, item.stages, item.access]), [[0x1080, "VERSION 1.2 BY ME", [0], ["untouched"]]]);
   // The zeros right after the text belong to the fill.
   assert.deepEqual(found.fill.map((item) => [item.start, item.end]), [[0x1091, 0x10bf]]);
   // The dead code at $10f0 has its own list, so residue stops before it.
   assert.deepEqual(found.residue.map((item) => [item.start, item.end]), [[0x1040, 0x107f], [0x10c0, 0x10ef]]);
-  assert.deepEqual(found.deadCode, [{ start: 0x10f0, end: 0x10ff, type: "code", executed: false, stages: [0], access: ["untouched"] }]);
+  assert.deepEqual(found.deadCode, [{ start: 0x10f0, end: 0x10ff, stages: [0], access: ["untouched"] }]);
 });
 
-test("code that nothing reaches is unknown, not dead code, while the program has a jump that nobody resolved", () => {
-  const segments = [{ start: 0x1000, end: 0x10ff }];
+test("with real ACME, the dead and the unknown code of the leftovers command are the code of the leftovers and the unknown code of a generated source", { skip: toolSkip(ACME), timeout: 600_000 }, () => {
+  const root = scratchDir("leftovers");
+  // $1000 JSR $1010; JMP ($1030): a run wrote the vector. $1006 LDA #2; RTS: nothing reaches it, no run executed it. $1010 RTS.
   const memory = new Uint8Array(0x10000);
-  memory.set([0x6c, 0x00, 0x20, 0x60], 0x1000); // JMP ($2000): a vector outside the program
-  memory.set([0xa9, 0x00, 0x60], 0x10f0);
+  memory.set([0x20, 0x10, 0x10, 0x6c, 0x30, 0x10, 0xa9, 0x02, 0x60], 0x1000);
+  memory.set([0x60], 0x1010);
+  memory.set([0x00, 0x10], 0x1030);
+  importImage(root, memory, { segments: [{ start: 0x1000, end: 0x1031 }], entry: 0x1000 });
+  withWrite((db) => applyBatch(db, { origin: "llm" }, [{ op: "classify", start: 0x1006, end: 0x1008, type: "code" }]), root);
   const coverage = new Uint8Array(0x10000);
-  coverage[0x1000] = COVERAGE.ramExecute;
-  const codeRegions = [{ start: 0x1000, end: 0x1003, type: "code" }, { start: 0x10f0, end: 0x10f2, type: "code" }];
-  const open = findLeftovers({ segments, memory, separation: separate({ segments, memory, entry: 0x1000, coverage, codeRegions, references: [] }) });
-  assert.deepEqual(open.deadCode, []);
-  assert.deepEqual(open.unknownCode.map((item) => [item.start, item.end]), [[0x10f0, 0x10f2]]);
-  const resolved = findLeftovers({ segments, memory, separation: separate({ segments, memory, entry: 0x1000, coverage, codeRegions, references: [{ from: 0x1000, to: 0x1000, kind: "jump", origin: "llm" }] }) });
-  assert.deepEqual(resolved.deadCode.map((item) => [item.start, item.end]), [[0x10f0, 0x10f2]]);
-  assert.deepEqual(resolved.unknownCode, []);
+  for (const address of [0x1000, 0x1003, 0x1010]) coverage[address] = COVERAGE.ramExecute;
+  coverage[0x1030] = COVERAGE.ramWrite;
+  importCoverage(root, { "cov.bin": coverage });
+  type Listed = { count: number; listed: Array<{ start?: string; end?: string; at?: string; kind?: string }> };
+  const spans = (list: Listed | undefined) => (list?.listed ?? []).map((item) => [item.start, item.end]);
+  const flows = (list: Listed | undefined) => (list?.listed ?? []).map((item) => [item.at, item.kind]);
+  const both = () => {
+    const left = runScriptSync(provenance, ["leftovers"], { cwd: root });
+    assert.equal(left.status, 0, left.stdout);
+    const made = runScriptSync(source, ["generate", "--out", "src"], { cwd: root });
+    assert.equal(made.status, 0, made.stdout);
+    const found = left.json as { deadCode: Listed; unknownCode?: Listed; unresolved?: Listed };
+    const generated = made.json as { leftovers?: Listed; unknownCode?: Listed & { unresolved: Listed } };
+    assert.deepEqual([spans(found.deadCode), spans(found.unknownCode), flows(found.unresolved)], [spans(generated.leftovers), spans(generated.unknownCode), flows(generated.unknownCode?.unresolved)]);
+    return found;
+  };
+  // While the jump through the vector is open, the code at $1006 is unknown in both.
+  const open = both();
+  assert.deepEqual([spans(open.deadCode), spans(open.unknownCode), flows(open.unresolved)], [[], [["$1006", "$1008"]], [["$1003", "indirect-jump"]]]);
+  // A jump reference of the LLM from $1003 resolves the jump: the code at $1006 is dead in both.
+  withWrite((db) => applyBatch(db, { origin: "llm" }, [{ op: "reference", from: 0x1003, to: 0x1000, kind: "jump" }]), root);
+  const resolved = both();
+  assert.deepEqual([spans(resolved.deadCode), spans(resolved.unknownCode)], [[["$1006", "$1008"]], []]);
 });
 
 test("the leftovers command lists each kind of finding with --max-listed, and --out gets the fields of the body with all findings", () => {

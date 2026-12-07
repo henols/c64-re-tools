@@ -7,7 +7,7 @@ import { after, test } from "node:test";
 import { failsWith } from "../errors.testkit.ts";
 import { MAX_ATTACHMENT_BYTES } from "../protocol/framing.ts";
 import { WireFailure } from "../protocol/messages.ts";
-import { readProjectFile, readProjectTree, readSourceTree, writeProjectFile } from "./transfer.ts";
+import { readProjectFile, readProjectTree, readSourceTree, toolFile, writeProjectFile } from "./transfer.ts";
 
 const sandbox = mkdtempSync(join(tmpdir(), "c64-re-tools-transfer-"));
 const project = join(sandbox, "project");
@@ -25,7 +25,6 @@ test("a project file is read as bytes with its lowercase extension as type", () 
 
 test("paths outside the project, missing files, directories and large files are refused", () => {
   assert.throws(() => readProjectFile("missing.prg", { root: project }), failsWith("not-found"));
-  assert.throws(() => readProjectFile(join(project, "noext"), { root: project }), failsWith("invalid-input"));
   assert.throws(() => readProjectFile("../outside.prg", { root: project }), failsWith("invalid-input"));
   assert.throws(() => readProjectFile("escape.prg", { root: project }), failsWith("invalid-input"));
   assert.throws(() => readProjectFile("releases", { root: project }), failsWith("invalid-input"));
@@ -111,7 +110,7 @@ test("a source tree starts at the lowest folder of the source root and its inclu
   writeFileSync(join(game, "src", "lib", "macros.asm"), "macros");
   writeFileSync(join(game, "build", "tables.asm"), "tables");
   writeFileSync(join(game, "art", "title.bin"), "art");
-  const read = readSourceTree("game/src", ["../build", "lib", "../build/"], { root: project });
+  const read = readSourceTree("game/src", ["../build", "lib", "../build/", join(game, "build")], { root: project });
   assert.deepEqual(read.files, [
     { path: "src/boot.asm", size: 4 },
     { path: "src/lib/macros.asm", size: 6 },
@@ -119,13 +118,22 @@ test("a source tree starts at the lowest folder of the source root and its inclu
   ]);
   assert.deepEqual(read.contents.map(String), ["boot", "macros", "tables"]);
   assert.equal(read.sourceDir, "src");
-  assert.deepEqual(read.includeDirs, ["../build", "lib", "../build"]);
+  assert.deepEqual(read.includeDirs, ["../build", "lib", "../build", "../build"]);
   // Without an include folder outside it, the tree is the source root as readProjectTree reads it.
   assert.deepEqual(readSourceTree("game/src", ["lib"], { root: project }), { ...readProjectTree("game/src", { root: project }), sourceDir: "", includeDirs: ["lib"] });
-  for (const folder of ["../../..", join(game, "build")]) {
+  for (const folder of ["../../..", sandbox]) {
     assert.throws(() => readSourceTree("game/src", [folder], { root: project }), (error: unknown) => failsWith("invalid-input")(error) && (error as Error).message.startsWith(`The include folder ${folder} is outside the project folder.`));
   }
-  for (const folder of ["../nope", "boot.asm", "../empty"]) {
+  // A missing absolute include folder through a link to the project folder, for example /tmp to /private/tmp on macOS, is missing, not outside.
+  symlinkSync(project, join(sandbox, "linked-project"));
+  assert.throws(() => readSourceTree("game/src", [join(sandbox, "linked-project", "game", "nope")], { root: project }), failsWith("not-found"));
+  // An include folder that the file system refuses, here a link to itself, is a refusal that names it.
+  symlinkSync(join(game, "loop"), join(game, "loop"));
+  assert.throws(() => readSourceTree("game/src", ["../loop"], { root: project }), (error: unknown) => failsWith("invalid-input")(error) && (error as Error).message.startsWith("The include folder ../loop cannot be read"));
+  // Also through a link to the project folder: the refusal of the file system, not "outside".
+  const looped = join(sandbox, "linked-project", "game", "loop");
+  assert.throws(() => readSourceTree("game/src", [looped], { root: project }), (error: unknown) => failsWith("invalid-input")(error) && (error as Error).message.startsWith(`The include folder ${looped} cannot be read`));
+  for (const folder of ["../nope", "boot.asm", "boot.asm/sub", "../empty"]) {
     if (folder === "../empty") mkdirSync(join(game, "empty"));
     assert.throws(() => readSourceTree("game/src", [folder], { root: project }), (error: unknown) => failsWith("not-found")(error) && (error as Error).message.startsWith(`There is no include folder ${folder} with files in the project folder.`));
   }

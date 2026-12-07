@@ -6,7 +6,9 @@
 // writes the memory into the project. "loads" captures each part of a
 // multi-load program. No native unpack tool is used.
 
-import { type AddressRange, COVERAGE, EXECUTE, formatC64Address, formatC64Range, formatC64RangeFields, inRanges } from "#src/c64.ts";
+import { basename, extname } from "node:path";
+
+import { type AddressRange, COVERAGE, EXECUTE, formatC64Address, formatC64Range, formatC64RangeFields, inRanges, parseC64Address } from "#src/c64.ts";
 import { autostartLoaded, LOAD_LIMIT_FRAMES, RUN_LIMIT_FRAMES, typeRun } from "#src/host-client/autostart.ts";
 import { IO_RAM, markIoRamWrites, readCoverage, writtenBlocks } from "#src/host-client/coverage.ts";
 import { readActionSteps, runActionStep, type ActionStep } from "#src/host-client/steps.ts";
@@ -15,11 +17,12 @@ import { readPrg } from "#src/host-client/image.ts";
 import { readMemoryInParts, ViceSessionClient } from "#src/host-client/vice-session.ts";
 import { knowledgeAt, knowledgeNames } from "#src/knowledge/names.ts";
 import { PAL_FRAME_CYCLES } from "#src/native/c64run.ts";
+import { projectRelative } from "#src/project.ts";
 import { listed, OPTIONS, reply, runScript, UsageError, type Call, type CommandSpec, type OptionSpec } from "#src/script.ts";
 import { basicStart, inspect, writtenThenExecuted } from "./lib/evidence.ts";
 import { loads, readLoadSteps } from "./lib/loads.ts";
-import { callReturn, captureSegments, executedIn, mergeMaps, stageCandidates, stagePoints, usedAfterEntry, withoutRanges } from "./lib/stages.ts";
-import { entryStateFile, machineState, readyState, vectorsOf, writeCapture } from "./lib/machine.ts";
+import { callReturn, captureSegments, droppedRanges, executedIn, mergeMaps, notExecutedUnderIo, stageCandidates, stagePoints, usedAfterEntry, withoutRanges } from "./lib/stages.ts";
+import { capturedProgram, entryStateFile, fromHere, machineState, readAsRam, readyState, vectorsOf, vicRam, writeCapture } from "./lib/machine.ts";
 
 /** Written-then-executed bytes from this many on are unpacking, decrypting or relocating, not self-changing code. */
 const UNPACKED_BYTES = 256;
@@ -505,23 +508,17 @@ async function stages(program: string, options: { frames: number; entry?: number
 /** Frames that the program runs after its entry to show the memory that it uses. */
 const AFTER_ENTRY_FRAMES = 250;
 
-const ENTRY_SNAPSHOT = "capture-entry";
-
 /**
  * Runs the program on from its entry and gives the RAM that it used: the
  * evidence that a block that a loader or a stage left is part of the
  * program. The machine then goes back to the entry.
  */
 async function usedAfter(client: ViceSessionClient): Promise<(address: number) => boolean> {
-  await client.snapshot({ action: "save", name: ENTRY_SNAPSHOT });
-  try {
+  return fromHere(client, async () => {
     await client.memmap({ action: "clear" });
     await client.execution({ action: "advance-frames", count: AFTER_ENTRY_FRAMES, space: "c64" });
     return usedAfterEntry(await readCoverage(client));
-  } finally {
-    await client.snapshot({ action: "restore", name: ENTRY_SNAPSHOT });
-    await client.snapshot({ action: "remove", name: ENTRY_SNAPSHOT });
-  }
+  });
 }
 
 /** Why a capture can wait for --until in vain: a step ran over it. */
@@ -555,24 +552,37 @@ async function capture(
     const state = await machineState(client);
     // The segments: what the stages wrote, without loader leftovers, with no overlap.
     const load = bytes[0]! | (bytes[1]! << 8);
-    const found =
-      options.range !== undefined
-        ? [options.range]
-        : captureSegments(followed.stages, registers.pc, { loaded: { start: load, end: Math.min(0xffff, load + bytes.length - 3) }, used: await usedAfter(client) });
+    const used = options.range === undefined ? await usedAfter(client) : undefined;
+    const found = used === undefined ? [options.range!] : captureSegments(followed.stages, registers.pc, { loaded: { start: load, end: Math.min(0xffff, load + bytes.length - 3) }, used });
     const segments = withoutRanges(found, options.exclude);
+    // The memory map cannot show a read of the RAM under the I/O area: a run with watchpoints finds the parts that the program read as RAM.
+    const notExecuted = used === undefined ? [] : notExecutedUnderIo(segments, used, vicRam(state.io, memory));
+    const { read: readUnderIo, undecided } = notExecuted.length === 0 ? { read: [], undecided: [] } : await readAsRam(client, notExecuted, AFTER_ENTRY_FRAMES);
+    const underIo = notExecuted.filter((range) => !readUnderIo.includes(range) && !undecided.includes(range)).map(formatC64RangeFields);
+    // The written ranges that the leftover rule took out of the segments. A --range takes no rule.
+    const dropped = (options.range === undefined ? droppedRanges(followed.stages, registers.pc, [...found, ...options.exclude]) : []).map((range) => ({
+      ...formatC64RangeFields(range),
+      writtenBy: range.writtenBy,
+      stageEntry: formatC64Address(range.stageEntry),
+    }));
     const vectors = vectorsOf(state, memory);
     // A clean machine at the READY prompt shows what the loader and the stages changed.
     const entry = entryStateFile(registers, state, vectors, await readyState(client));
+    const ran = capturedProgram(program, bytes);
     const { written, removed } = writeCapture(
       options.out,
       memory,
       segments,
       [],
       (files) => ({
+        ...(ran === undefined ? {} : { program: ran }),
         entry: formatC64Address(registers.pc),
         segments: segments.map((segment, index) => ({ ...formatC64RangeFields(segment), ...("writtenBy" in segment ? { writtenBy: segment.writtenBy } : {}), ...("loaded" in segment ? { loaded: true } : {}), file: files[index] })),
         ...(options.exclude.length === 0 ? {} : { excluded: options.exclude.map(formatC64RangeFields) }),
+        ...(dropped.length === 0 ? {} : { dropped }),
         vectors,
+        // The steps as the capture ran them, with their defaults: the steps file is usually in local/, which git ignores.
+        ...(options.steps.length === 0 ? {} : { steps: options.steps }),
         stages: showStages(followed.stages),
         image: "image.bin",
       }),
@@ -586,8 +596,12 @@ async function capture(
         files: written,
         ...(removed.length === 0 ? {} : { removed }),
         segments: segments.map((segment) => ({ ...formatC64RangeFields(segment), ...("loaded" in segment ? { loaded: true } : {}) })),
+        ...(underIo.length === 0 ? {} : { notExecutedUnderIo: underIo }),
+        ...(readUnderIo.length === 0 ? {} : { readUnderIo: readUnderIo.map(formatC64RangeFields) }),
+        ...(undecided.length === 0 ? {} : { undecidedUnderIo: undecided.map(formatC64RangeFields) }),
         ...(options.exclude.length === 0 ? {} : { excluded: options.exclude.map(formatC64RangeFields) }),
-        stages: followed.stages.length,
+        ...(dropped.length === 0 ? {} : { dropped }),
+        stages: showStages(followed.stages),
         differsFromReset: entry.differsFromReset,
       },
       failed: false,
@@ -625,8 +639,21 @@ const joined = (hints: Array<string | undefined>) => {
   const given = hints.filter((hint): hint is string => hint !== undefined);
   return given.length === 0 ? undefined : given.join(" ");
 };
-/** The folder that a capture writes when the agent follows the nextAction of stages. */
-const CAPTURE_OUT = ".c64-re-tools/local/capture";
+/**
+ * The folder that a capture writes when the agent follows the nextAction of
+ * stages: one for each program, by its path in the project without the
+ * extension, so programs with the same name in two folders get two folders.
+ * A program outside the project gets the folder of its file name.
+ */
+function captureOut(program: string): string {
+  let path: string;
+  try {
+    path = projectRelative(program);
+  } catch {
+    path = basename(program);
+  }
+  return `.c64-re-tools/local/capture/${path.slice(0, path.length - extname(path).length)}`;
+}
 
 /** inspect: the next step is a run of the program with trace. A program without a BASIC start needs --entry for it. */
 function inspected(call: Call) {
@@ -654,15 +681,28 @@ function staged(call: Call, { output, failed }: { output: Record<string, unknown
   const more = output.moreStages === true ? `The script followed only the first ${MAX_STAGES} stages. Give a larger --min-stage, so that small stages join.` : undefined;
   return reply(result, {
     hint: joined([more, `Disassemble the code at ${last}, the entry of the last stage. Make sure that it is the start of the program and not a second unpacker. Then capture at that address.`]),
-    nextAction: call.next("capture", call.subject(0), "--until", last, "--out", CAPTURE_OUT, ...sameStart(call)),
+    nextAction: call.next("capture", call.subject(0), "--until", last, "--out", captureOut(call.subject(0)), ...sameStart(call)),
   });
 }
 
-/** capture: the next step is a check of the entry, then the capture goes into the project knowledge. */
+/** capture: the next step is a check of the entry and of the dropped bytes, then the capture goes into the project knowledge. */
 function captured(call: Call, { output, failed }: { output: Record<string, unknown>; failed: boolean }) {
   const result = outcome({ output, failed });
   if (failed) return result;
-  return reply(result, { hint: `Disassemble the code at ${output.pc as string}. Make sure that it is the program and not the unpacker again. Then put the capture ${call.string("out")!}/image.json into the project knowledge.` });
+  const dropped = ((output.dropped ?? []) as Array<{ start: string; end: string }>).reduce((sum, range) => sum + parseC64Address(range.end) - parseC64Address(range.start) + 1, 0);
+  const underIo = ((output.notExecutedUnderIo ?? []) as Array<{ start: string; end: string }>).map((range) => `${range.start}-${range.end}`);
+  const undecided = ((output.undecidedUnderIo ?? []) as Array<{ start: string; end: string }>).map((range) => `${range.start}-${range.end}`);
+  return reply(result, {
+    hint: joined([
+      `Disassemble the code at ${output.pc as string}. Make sure that it is the program and not the unpacker again.`,
+      dropped === 0 ? undefined : `The segments do not hold ${dropped} bytes that the stages wrote, because they are in blocks with the entry of a later stage. dropped gives their ranges. Make sure that the program does not use these bytes.`,
+      underIo.length === 0
+        ? undefined
+        : `In the RAM under the I/O area, the program did not execute or read ${underIo.join(", ")} in the ${AFTER_ENTRY_FRAMES} frames after the entry. Make sure that the program does not use these bytes later. If it does not, give each of these ranges as --exclude and capture again.`,
+      undecided.length === 0 ? undefined : `In the RAM under the I/O area, the check for reads of ${undecided.join(", ")} did not complete. Keep these ranges in the capture.`,
+      `Then put the capture ${call.string("out")!}/image.json into the project knowledge.`,
+    ]),
+  });
 }
 
 /** loads: each capture goes into the project knowledge when the agent works on that part. */
@@ -706,7 +746,7 @@ const COMMANDS: CommandSpec[] = [
   },
   {
     name: "capture",
-    summary: "Runs the program until the CPU gets to --until after the steps, and writes into --out: image.bin (64 KiB of RAM), image.json (the entry, the segments that the stages wrote, the vectors, the stages), a PRG for each segment, and entry_state.json.",
+    summary: "Runs the program until the CPU gets to --until after the steps, and writes into --out: image.bin (64 KiB of RAM), image.json (the program file and its SHA-256, the entry, the segments that the stages wrote, the written ranges that it dropped, the vectors, the steps, the stages), a PRG for each segment, and entry_state.json.",
     subjects: [PROGRAM],
     options: {
       until: { kind: "address", value: "<address>", required: true, help: "the unpacked entry point" },

@@ -57,7 +57,7 @@ jobs:
       # In a container, Node.js must come first: the pnpm installer runs on it.
       - uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version: "22"
       - uses: pnpm/action-setup@v4
       - run: pnpm install --frozen-lockfile
       # The c64_window tests need a display.
@@ -89,7 +89,7 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version: "22"
           cache: pnpm
       - run: pnpm install --frozen-lockfile
 

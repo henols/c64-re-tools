@@ -73,7 +73,7 @@ test("VICE runs the extracted loader from BASIC to the decoded handoff", { skip:
   const { client } = await startMcp(host.address, { cwd: project });
   try {
     // Autostart types RUN, so BASIC itself executes the SYS.
-    await callTool(client, "c64_autostart", { path: extracted });
+    await callTool(client, "c64_autostart", { path: join(project, extracted) });
     const reached = await toolResult(client, "c64_run_until", { target: { kind: "address", address: handoff }, timeoutFrames: 1000 });
     assert.equal(reached.stopReason, "target");
     assert.equal(reached.pc, handoff);

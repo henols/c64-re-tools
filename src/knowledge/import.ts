@@ -12,7 +12,7 @@
 
 import type { DatabaseSync } from "node:sqlite";
 
-import { type AddressRange, formatC64Address, formatC64Range, mergeRanges, rangesOverlap, type ReferenceKind, REFERENCE_KINDS, subtract, SYMBOL_NAME } from "../c64.ts";
+import { type AddressRange, formatC64Address, formatC64Range, inRanges, mergeRanges, rangesOverlap, type ReferenceKind, REFERENCE_KINDS, subtract, SYMBOL_NAME } from "../c64.ts";
 import { Refusal } from "../errors.ts";
 import { transaction } from "./database.ts";
 import { analyzerNamed, FACTS, referenceSuppressed, regionsOverlapping, suppressionsOverlapping, symbolAt, type ReferenceRow, type RegionRow, type SymbolRow } from "./read.ts";
@@ -95,8 +95,14 @@ export interface ImportResult {
   /** The new revision, or null when nothing changed. */
   revision: string | null;
   /** The analyzer names. */
-  names: ImportCounts;
-  regions: ImportCounts;
+  names: ImportCounts & {
+    /** Data names at an executed instruction start that the knowledge names as code: no conflict. */
+    onExecutedCode: number;
+  };
+  regions: ImportCounts & {
+    /** Data findings on executed code that the knowledge holds as code: not written, and no conflict. */
+    onExecutedCode: number;
+  };
   references: ImportCounts & {
     /** Findings from an address in a data region of the user, the LLM or a heuristic: false code, not written. */
     inData: number;
@@ -180,7 +186,10 @@ function ownNames(db: DatabaseSync, analyzer: Analyzer, range: AddressRange, spa
  * one for each analyzer at an address, and never to symbols. A run replaces
  * the analyzer's own names in its coverage. A name that the user or the LLM
  * gave the address already is not kept twice. A code or data kind that
- * disagrees with the name of the address is a conflict.
+ * disagrees with the name of the address is a conflict, except on dual-use
+ * bytes: they are code at one time and data at another. A data name at an
+ * executed instruction start that the knowledge names as code leaves nothing
+ * to decide: it is only counted and not recorded, as a data region there.
  */
 function importNames(db: DatabaseSync, change: Change, findings: NormalizedFindings, coverage: AddressRange[], result: ImportResult): void {
   const { analyzer } = findings;
@@ -188,11 +197,28 @@ function importNames(db: DatabaseSync, change: Change, findings: NormalizedFindi
   const wanted = new Map(findings.symbols.map((symbol) => [symbol.address, symbol]));
   const settled = new Set<number>();
   const replaced = new Set<number>();
+  // What the knowledge has at each finding, read once: the name of the user or the LLM, and whether a dual-use region holds the address.
+  // The import changes neither of them. A data name on executed code that the knowledge names as code is only counted, and not recorded.
+  const at = new Map(
+    findings.symbols.map((finding) => {
+      const current = symbolAt(db, finding.address, space);
+      const dualUse = current !== undefined && isCode(current.kind) !== isCode(finding.kind) && regionsOverlapping(db, finding.address, finding.address, space).some((row) => row.type === "dual-use");
+      const counted = current !== undefined && isCode(current.kind) && !isCode(finding.kind) && !dualUse && findings.executed?.(finding.address) === true;
+      return [finding.address, { current, conflict: current !== undefined && isCode(current.kind) !== isCode(finding.kind) && !dualUse && !counted, counted }];
+    }),
+  );
   for (const range of coverage) {
     for (const own of ownNames(db, analyzer, range, space)) {
       const finding = wanted.get(own.address);
+      const known = finding === undefined ? undefined : at.get(finding.address)!;
+      // The analyzer's own name where the finding is only counted leaves, also when it is the same name.
+      if (known?.counted === true) {
+        change.close("analyzer_names", "space = ? AND address = ? AND origin = ?", space, own.address, analyzer);
+        result.names.retired++;
+        continue;
+      }
       // A seeded run gives back the name of the user or the LLM: the analyzer's own name there stays.
-      const echo = finding !== undefined && symbolAt(db, own.address, space)?.name === finding.name;
+      const echo = finding !== undefined && known?.current?.name === finding.name;
       if (echo || (finding !== undefined && finding.name === own.name && finding.kind === own.kind)) {
         settled.add(own.address);
         result.names.unchanged++;
@@ -204,10 +230,12 @@ function importNames(db: DatabaseSync, change: Change, findings: NormalizedFindi
     }
   }
   for (const finding of findings.symbols) {
-    const current = symbolAt(db, finding.address, space);
-    if (current !== undefined && isCode(current.kind) !== isCode(finding.kind)) {
-      result.conflicts.push({ category: "symbol", address: finding.address, reason: "kind", current, finding: { name: finding.name, kind: finding.kind } });
+    const { current, conflict, counted } = at.get(finding.address)!;
+    if (counted) {
+      result.names.onExecutedCode++;
+      continue;
     }
+    if (conflict) result.conflicts.push({ category: "symbol", address: finding.address, reason: "kind", current: current!, finding: { name: finding.name, kind: finding.kind } });
     if (settled.has(finding.address)) continue;
     if (current?.name === finding.name) {
       // The analyzer only gives back the name of the address.
@@ -270,12 +298,21 @@ function contradictedData(db: DatabaseSync, findings: NormalizedFindings, space:
   return found;
 }
 
+/** True when the knowledge holds each executed instruction start in the range in a code or dual-use region. */
+function executedIsCode(db: DatabaseSync, findings: NormalizedFindings, range: AddressRange, space: Space): boolean {
+  const code = regionsOverlapping(db, range.start, range.end, space).filter((row) => isCode(row.type) || row.type === "dual-use");
+  for (let address = range.start; address <= range.end; address++) if (findings.executed!(address) && !inRanges(code, address)) return false;
+  return true;
+}
+
 function importRegions(db: DatabaseSync, change: Change, given: NormalizedFindings, coverage: AddressRange[], result: ImportResult): void {
   const { analyzer } = given;
   const space = given.space ?? DEFAULT_SPACE;
-  // Data findings over code evidence are conflicts, not facts.
+  // Data findings over code evidence are conflicts, not facts. Where a run executed the code and the knowledge holds it as code, nothing is left to decide: the finding is only counted.
   const contradicted = contradictedData(db, given, space);
-  result.conflicts.push(...contradicted);
+  const decided = contradicted.filter((item) => item.executed !== undefined && executedIsCode(db, given, item, space));
+  result.regions.onExecutedCode = decided.length;
+  result.conflicts.push(...contradicted.filter((item) => !decided.includes(item)));
   const findings = { ...given, regions: given.regions.filter((region) => !contradicted.some((item) => item.start === region.start && item.end === region.end)) };
   if (analyzer === "heuristic") {
     // An idiom is specific evidence about its bytes: the DXA or decompiler region there gives way, its parts outside stay.
@@ -450,7 +487,7 @@ export function importFindings(db: DatabaseSync, findings: NormalizedFindings, c
   const coverage = validateFindings(findings);
   return transaction(db, () => {
     const change = new Change(db, { origin: findings.analyzer, ...context }, `import-${findings.analyzer}`);
-    const result: ImportResult = { revision: null, names: counts(), regions: counts(), references: { ...counts(), inData: 0 }, conflicts: [] };
+    const result: ImportResult = { revision: null, names: { ...counts(), onExecutedCode: 0 }, regions: { ...counts(), onExecutedCode: 0 }, references: { ...counts(), inData: 0 }, conflicts: [] };
     importNames(db, change, findings, coverage, result);
     importRegions(db, change, findings, coverage, result);
     importReferences(db, change, findings, coverage, result);

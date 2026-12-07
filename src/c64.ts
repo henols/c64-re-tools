@@ -194,6 +194,27 @@ export function d018Offsets(d018: number): { screen: number; characters: number;
 }
 
 /**
+ * The screen memory that the VIC-II reads, from its registers ($d000-$d02e)
+ * and the ports of CIA 2 ($dd00-$dd0f): the screen, and the bitmap in bitmap
+ * mode or else the charset.
+ */
+export function vicScreenMemory(vic: Uint8Array, cia2: Uint8Array): { screen: number; bitmap: number } | { screen: number; charset: number } {
+  const bank = vicBankBase(cia2[0]!, cia2[2]);
+  const offsets = d018Offsets(vic[0x18]!);
+  return { screen: bank + offsets.screen, ...((vic[0x11]! & 0x20) !== 0 ? { bitmap: bank + offsets.bitmap } : { charset: bank + offsets.characters }) };
+}
+
+/** The address of the pointer of a sprite (0-7): the last 8 bytes of the 1 KiB of screen memory. */
+export function spritePointer(screen: number, sprite: number): number {
+  return screen + 0x3f8 + sprite;
+}
+
+/** The address of the 64 data bytes of a sprite, from its pointer value and the bank that the ports of CIA 2 ($dd00-$dd0f) select. */
+export function spriteData(cia2: Uint8Array, pointer: number): number {
+  return vicBankBase(cia2[0]!, cia2[2]) + pointer * 64;
+}
+
+/**
  * Converts text to the PETSCII bytes the C64 keyboard types after a reset
  * (upper case/graphics mode). Letters of either case type the unshifted key,
  * which shows as an upper-case letter. "\n" and "\r\n" type RETURN.
@@ -630,4 +651,38 @@ export function coverageSeedKinds(map: Uint8Array, image: (address: number) => n
     if (opcode === 0x20) inside.add(address + 3);
   }
   return { routines: entries.filter((entry) => !inside.has(entry)), codeStarts: entries.filter((entry) => inside.has(entry)) };
+}
+
+/**
+ * The executed instruction starts that DXA reaches from `seeds` by
+ * fall-through. DXA expects each JSR to return, so it follows the next
+ * instruction after a JSR too: a coverage flow start there is no seed that DXA
+ * needs. A seed is in the set only when another seed reaches it. The
+ * fall-through stops at an instruction that no run executed, at a data range,
+ * after a JSR or a branch into a data range (DXA does not follow the next
+ * instruction there), and after an instruction whose operand holds another
+ * executed start (DXA decodes only one of the two).
+ */
+export function dxaFallThrough(seeds: readonly number[], map: Uint8Array, image: (address: number) => number | undefined, dataRanges: readonly AddressRange[]): Set<number> {
+  const reached = new Set<number>();
+  for (const seed of [...new Set(seeds)].sort((a, b) => a - b)) {
+    for (let at = seed; ; ) {
+      const opcode = image(at);
+      if (opcode === undefined || (map[at]! & COVERAGE.ramExecute) === 0 || inRanges(dataRanges, at)) break;
+      if (at !== seed) {
+        // The flow from an earlier seed went on from here.
+        if (reached.has(at)) break;
+        reached.add(at);
+      }
+      if (NO_FALL.has(opcode)) break;
+      const length = instructionLength(opcode);
+      const low = image(at + 1);
+      const high = image(at + 2);
+      if (opcode === 0x20 && low !== undefined && high !== undefined && inRanges(dataRanges, low | (high << 8))) break;
+      if (BRANCHES.has(opcode) && low !== undefined && inRanges(dataRanges, (at + 2 + (low < 0x80 ? low : low - 0x100)) & 0xffff)) break;
+      if (Array.from({ length: length - 1 }, (_, offset) => at + 1 + offset).some((address) => (map[address]! & COVERAGE.ramExecute) !== 0)) break;
+      at += length;
+    }
+  }
+  return reached;
 }

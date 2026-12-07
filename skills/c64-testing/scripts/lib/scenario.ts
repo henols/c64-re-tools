@@ -17,8 +17,9 @@ import { openForRead } from "#src/knowledge/database.ts";
 import { nameTable } from "#src/knowledge/names.ts";
 import { DEFAULT_SPACE } from "#src/knowledge/schema.ts";
 import { programImage } from "#src/knowledge/program.ts";
+import { refuseAbsoluteInFile } from "#src/project.ts";
 import { listed } from "#src/script.ts";
-import { passStartScreen } from "./start-screen.ts";
+import { namesStartScreen, passStartScreen } from "./start-screen.ts";
 
 export type Side = "reference" | "rebuild";
 const SIDES: Side[] = ["reference", "rebuild"];
@@ -139,6 +140,8 @@ export function readScenario(path: string): Scenario {
     const form = `${side} must be { "program": "<file.prg>", "symbols": "knowledge" }. symbols can also be "none" or a JSON file`;
     if (!isObject(subject) || typeof subject.program !== "string" || typeof subject.symbols !== "string") return fail(form);
     for (const key of Object.keys(subject)) if (key !== "program" && key !== "symbols") fail(`${side} has the key ${key}. ${form}`);
+    refuseAbsoluteInFile(subject.program, `${side}.program`, fail);
+    refuseAbsoluteInFile(subject.symbols, `${side}.symbols`, fail);
   }
   if (!Array.isArray(scenario.steps) || scenario.steps.length === 0) fail("steps must be a list with at least one step");
   const labels = new Set<string>();
@@ -183,6 +186,7 @@ function checkStep(kind: string, step: Record<string, unknown>, at: string, fail
       return;
     case "snapshot":
       if (typeof step.snapshot !== "string" || step.snapshot === "") fail(`${at}: snapshot needs a .vsf file in the project`);
+      refuseAbsoluteInFile(step.snapshot, `${at}: snapshot`, fail);
       return;
     case "normalize":
       if (step.normalize !== true) fail(`${at}: normalize is true: it writes the entry state of the knowledge`);
@@ -393,12 +397,14 @@ function baselineName(checkpoint: number, label: string): string {
 
 /**
  * Autostart that returns only when the program runs (runProgram), and after the
- * start screen of a loader program (passStartScreen), or INCONCLUSIVE with the reason.
+ * start screen of a loader program (passStartScreen) unless a step of the side
+ * names it (namesStartScreen), or INCONCLUSIVE with the reason.
  */
-async function startProgram(client: ViceSessionClient, program: string, side: Side, symbols: Map<string, number>): Promise<void> {
+async function startProgram(client: ViceSessionClient, program: string, side: Side, symbols: Map<string, number>, steps: readonly Step[]): Promise<void> {
   const failed = await runProgram(client, program, readProjectFile(program).bytes);
   if (failed === "not-loaded") throw new Inconclusive(`the ${side} program was not in memory after ${LOAD_LIMIT_FRAMES} frames of autostart`);
   if (failed === "not-started") throw new Inconclusive(`the ${side} program did not start within ${RUN_LIMIT_FRAMES} frames of RUN; autostart runs only a program with a BASIC start line`);
+  if (namesStartScreen(steps, (location) => resolve(location, symbols, side), symbols)) return;
   const screen = await passStartScreen(client, symbols);
   if (typeof screen === "object") throw new Inconclusive(`the ${side} side: ${screen.problem}`);
 }
@@ -488,7 +494,7 @@ async function runStep(client: ViceSessionClient, scenario: Scenario, side: Side
   } else if ("load" in step) {
     await client.programLoad({ path: subject.program });
   } else if ("autostart" in step) {
-    await startProgram(client, subject.program, side, symbols);
+    await startProgram(client, subject.program, side, symbols, scenario.steps.filter((other) => other.side === undefined || other.side === side));
   } else if ("snapshot" in step) {
     await client.snapshotRestore(readProjectFile(step.snapshot).bytes);
   } else if ("normalize" in step) {

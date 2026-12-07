@@ -7,17 +7,18 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 
-import { type AddressRange, formatC64Address, formatC64RangeFields, inRanges, REFERENCE_KINDS } from "#src/c64.ts";
+import { type AddressRange, formatC64Address, formatC64Range, formatC64RangeFields, inRanges, rangesOverlap, REFERENCE_KINDS } from "#src/c64.ts";
 import { Refusal } from "#src/errors.ts";
-import { readImage } from "#src/host-client/image.ts";
+import { IO_RAM } from "#src/host-client/coverage.ts";
+import { checkedProgramCitation, readImage } from "#src/host-client/image.ts";
 import { readProjectFile, readProjectJson, writeReported } from "#src/host-client/transfer.ts";
 import { CONFLICT_RULES, conflicts, type Conflict } from "#src/knowledge/conflicts.ts";
-import { withRead, withWrite } from "#src/knowledge/database.ts";
+import { withRead, withTrial, withWrite } from "#src/knowledge/database.ts";
 import { OPERAND_SELECTS, operandText, type OperandSelect } from "#src/knowledge/expression.ts";
 import { historyAt, historyNamed, historyOfMacro, historyOfSwitch, revision, revisionCounts, revisionNote, revisions, type HistoryEntry } from "#src/knowledge/history.ts";
 import { joinBatches, type Batch, type JoinChoice, type JoinClash } from "#src/knowledge/join.ts";
 import { knowledgeNames } from "#src/knowledge/names.ts";
-import { addCoverage, coverageAccess, coverageRangeCounts, memoryRows, operandImages as programImages, programCoverage, programImage, releaseCode, requireProgram, setImage, type ImageRequest } from "#src/knowledge/program.ts";
+import { addCoverage, coverageAccess, coverageRangeCounts, entryMemory, isProgram, memoryRows, operandImages as programImages, programCoverage, programImage, releaseCode, requireProgram, setImage, type ImageRequest, type ProgramImage } from "#src/knowledge/program.ts";
 import { coloursOfCapture, startScreenOfCapture, startScreenOfStage } from "#src/knowledge/start-screen.ts";
 import {
   at,
@@ -61,7 +62,7 @@ import {
   type SwitchRow,
   type SymbolRow,
 } from "#src/knowledge/read.ts";
-import { ANALYZERS, COMMENT_PLACEMENTS, DEFAULT_SPACE, EVIDENCE_KINDS, isSemantic, ORIGINS, REGION_TYPES, RELEASE_DEFINE, SEMANTIC_ORIGINS, START_SCREEN_MODES, SWITCH_KINDS, SYMBOL_KINDS, type Origin, type StartScreenMode, type SwitchKind } from "#src/knowledge/schema.ts";
+import { ANALYZERS, COMMENT_PLACEMENTS, DEFAULT_SPACE, EVIDENCE_KINDS, inSpace, isSemantic, ORIGINS, REGION_TYPES, RELEASE_DEFINE, SEMANTIC_ORIGINS, spaceOption, START_SCREEN_MODES, SWITCH_KINDS, SYMBOL_KINDS, type Origin, type StartScreenMode, type SwitchKind } from "#src/knowledge/schema.ts";
 import {
   addReference,
   applyBatch,
@@ -97,11 +98,11 @@ import {
   type OperandImage,
   type WriteContext,
 } from "#src/knowledge/write.ts";
-import { platformAddresses, platformNames } from "#src/platform.ts";
+import { platformAddresses, platformNamesFor, romUseOfProgram } from "#src/platform.ts";
 import { coverageMapOf } from "#src/knowledge/recording-files.ts";
 import { sha256 } from "#src/knowledge/text.ts";
 import { isInside, LOCAL_DIRECTORY, PROJECT_DIRECTORY, projectRelative, projectRoot, resolveProjectPath } from "#src/project.ts";
-import { listed, OPTIONS, reply, runScript, UsageError, type Call, type CommandSpec, type OptionSpec, type SubjectSpec } from "#src/script.ts";
+import { listed, OPTIONS, Reply, reply, runScript, UsageError, type Call, type CommandSpec, type OptionSpec, type SubjectSpec } from "#src/script.ts";
 import { isoCet } from "#src/time.ts";
 import { CHECK_CLASSES, CHECK_VERDICTS, checkFolder, checkResult, pickSample, seedOfFolder, withVerdict, type CheckClass, type Sample, type Verdicts } from "./lib/check.ts";
 import { listing, listingLines, type ListingSource } from "./lib/listing.ts";
@@ -283,14 +284,25 @@ function programBytes(image: { segments: ReadonlyArray<{ start: number; end: num
   return (at) => (inRanges(image.segments, at) ? image.byteAt(at) : undefined);
 }
 
-/** The name of an address: a user or LLM name, else the platform name; an analyzer name in symbols (knowledge from an older version) gives way to it. */
-function nameOf(db: DatabaseSync | undefined, space: string): (at: number) => string | undefined {
-  const platform = new Map(space === DEFAULT_SPACE ? platformNames().map((entry) => [entry.address, entry.name]) : []);
+/** The platform names of the program in a space, as c64-source gives them: only the names of the ROMs that the program uses. None outside the C64. */
+function programPlatform(space: string, coverage: Uint8Array | undefined, state: Record<string, unknown> | undefined): ReturnType<typeof platformNamesFor> {
+  return space === DEFAULT_SPACE ? platformNamesFor(romUseOfProgram(coverage, state)) : [];
+}
+
+/**
+ * The names of addresses: the symbol of the user or the LLM, and the platform name of `platform`.
+ * A user or LLM name comes first; an analyzer name in symbols (knowledge from an older version) gives way to a platform name.
+ */
+function namesOf(db: DatabaseSync | undefined, space: string, platform: ReturnType<typeof platformNamesFor>): Required<Pick<ListingSource, "symbolOf" | "platformOf">> {
+  const names = new Map(platform.map((entry) => [entry.address, entry.name]));
   const symbols = new Map<number, SymbolRow>();
   for (const row of listSymbols(db, undefined, undefined, undefined, space)) if (!symbols.has(row.address)) symbols.set(row.address, row);
-  return (at) => {
-    const own = symbols.get(at);
-    return own !== undefined && isSemantic(own.origin) ? own.name : (platform.get(at) ?? own?.name);
+  return {
+    symbolOf: (at) => {
+      const own = symbols.get(at);
+      return own === undefined || (!isSemantic(own.origin) && names.has(at)) ? undefined : own.name;
+    },
+    platformOf: (at) => names.get(at),
   };
 }
 
@@ -302,14 +314,16 @@ function byAddress<T extends { address: number }>(rows: readonly T[]): Map<numbe
 }
 
 /**
- * The lookups of a listing of a range: the program and the coverage in the knowledge, the knowledge of the space and the platform names of the C64.
+ * The lookups of a listing of a range: the program and the coverage in the knowledge, the knowledge of the space and the platform names of the ROMs that the program uses.
+ * The lines show `memory`, the bytes that the analyzers read (entryMemory); a target outside the segments is named as c64-source names it.
  * The rows of the range are read once: a listing asks for each line.
  */
-function listingSource(db: DatabaseSync | undefined, space: string, range: AddressRange): ListingSource {
-  const image = requireProgram(db, space);
+function listingSource(db: DatabaseSync | undefined, image: ProgramImage, memory: Pick<ProgramImage, "segments" | "byteAt">, range: AddressRange): ListingSource {
+  const space = image.space;
   const coverage = programCoverage(db, space)?.map;
-  const byteAt = programBytes(image);
-  const entries = space === DEFAULT_SPACE ? platformNames().filter((entry) => entry.end > entry.address) : [];
+  const byteAt = programBytes(memory);
+  const platform = programPlatform(space, coverage, image.state);
+  const entries = platform.filter((entry) => entry.end > entry.address);
   const secondNames = byAddress(listAnalyzerNames(db, range, undefined, undefined, space));
   // The comments inside an instruction or a word of the last line are up to 2 bytes after the range.
   const comments = byAddress(listComments(db, { start: range.start, end: Math.min(range.end + 2, 0xffff) }, undefined, space));
@@ -322,8 +336,9 @@ function listingSource(db: DatabaseSync | undefined, space: string, range: Addre
   }
   return {
     byteAt,
-    entryStart: (at) => (byteAt(at) !== undefined ? undefined : entries.find((entry) => at > entry.address && at <= entry.end)?.address),
-    nameOf: nameOf(db, space),
+    entryStart: (at) => (inRanges(image.segments, at) ? undefined : entries.find((entry) => at > entry.address && at <= entry.end)?.address),
+    ...namesOf(db, space, platform),
+    ...(space === DEFAULT_SPACE ? { io: IO_RAM } : {}),
     secondNames: (at) => (secondNames.get(at) ?? []).map((row) => row.name),
     regions: listRegions(db, undefined, undefined, undefined, space),
     comments: (at) => {
@@ -360,7 +375,7 @@ function knowledgePath(path: string, what: string): string {
   try {
     return projectRelative(path);
   } catch {
-    throw new UsageError(`${what} must be a path relative to the project folder that stays inside it, not ${path}.`);
+    throw new UsageError(`${what} must be a path inside the project folder, relative to it or absolute, not ${path}.`);
   }
 }
 
@@ -378,8 +393,7 @@ function evidenceOf(value: string, space: string): Evidence {
   // A coverage map is evidence by the name that coverage imported it with: the latest import into the space of the write.
   if (kind === "coverage") {
     const run = withRead((db) => coverageRuns(db).filter((item) => item.name === ref && item.space === space).at(-1));
-    const where = space === DEFAULT_SPACE ? "" : ` in ${space}`;
-    if (run === undefined) throw new UsageError(`--evidence coverage:${given} names no coverage map of the knowledge${where}. Import the map with coverage${space === DEFAULT_SPACE ? "" : ` --space ${space}`} first.`);
+    if (run === undefined) throw new UsageError(`--evidence coverage:${given} names no coverage map of the knowledge${inSpace(space)}. Import the map with coverage${spaceOption(space)} first.`);
     return { kind, ref, sha256: run.sha256, ...(run.space === DEFAULT_SPACE ? {} : { space: run.space }) };
   }
   const bytes = readProjectFile(ref).bytes;
@@ -527,8 +541,8 @@ function sampleOf(seed: number): Sample {
 const SEED: SubjectSpec = { name: "<seed>", help: "the seed of a check" };
 const seedOf = (call: Call) => call.parseCount(call.subject(0), "<seed>", 0, 999_999);
 
-/** A read command: it opens the knowledge for reading, and its answer shows the conflicts that a git merge left. */
-function readCommand(spec: Omit<CommandSpec, "run">, answer: (db: DatabaseSync | undefined, call: Call) => Record<string, unknown>): CommandSpec {
+/** A read command: it opens the knowledge for reading, and its answer shows the conflicts that a git merge left. A hint of the answer comes first. */
+function readCommand(spec: Omit<CommandSpec, "run">, answer: (db: DatabaseSync | undefined, call: Call) => Record<string, unknown> | Reply): CommandSpec {
   return {
     ...spec,
     options: { ...SPACE, ...spec.options },
@@ -537,9 +551,13 @@ function readCommand(spec: Omit<CommandSpec, "run">, answer: (db: DatabaseSync |
         const result = answer(db, call);
         const found = conflicts(db);
         if (found.length === 0) return result;
+        const { body, hint } = result instanceof Reply ? { body: result.body as Record<string, unknown>, hint: result.hint } : { body: result, hint: undefined };
         return reply(
-          { ...result, conflicts: found.map(showConflict) },
-          { hint: "A git merge left conflicts in the knowledge: see conflicts. Each write stops until you decide them. Run merge, then tell the user each item of its choices.", nextAction: call.next("merge", "--reason", "decide the conflicts of a git merge") },
+          { ...body, conflicts: found.map(showConflict) },
+          {
+            hint: `${hint === undefined ? "" : `${hint} `}A git merge left conflicts in the knowledge: see conflicts. Each write stops until you decide them. Run merge, then tell the user each item of its choices.`,
+            nextAction: call.next("merge", "--reason", "decide the conflicts of a git merge"),
+          },
         );
       }),
   };
@@ -698,7 +716,8 @@ const READ_COMMANDS: CommandSpec[] = [
       if (direction !== undefined && range === undefined) throw new UsageError(`--direction needs --range: the direction is seen from that range. Give --range <start>-<end> --direction ${direction}.`);
       const rows = listReferences(db, rangeOf(call), call.string("kind") as (typeof REFERENCE_KINDS)[number] | undefined, originsOf(call), call.space).filter(direction === undefined ? () => true : goes(range!, direction));
       const { byKind, byTarget } = referenceCounts(rows);
-      const named = nameOf(db, call.space);
+      const { symbolOf, platformOf } = namesOf(db, call.space, programPlatform(call.space, programCoverage(db, call.space)?.map, programImage(db, call.space)?.state));
+      const named = (at: number) => symbolOf(at) ?? platformOf(at);
       const target = ({ to, count }: { to: number; count: number }) => ((name) => ({ to: formatC64Address(to), ...(name === undefined ? {} : { name }), count }))(named(to));
       return { references: list(call, rows, reference, RANGE_REST), byKind, byTarget: list(call, byTarget, target, MORE) };
     },
@@ -828,10 +847,15 @@ const READ_COMMANDS: CommandSpec[] = [
     },
     (db, call) => {
       const range = call.parseRange(call.subject(0), "<range>");
-      const lines = listingLines(listing(listingSource(db, call.space, range), range.start, range.end, { code: call.flag("code") }));
+      const image = requireProgram(db, call.space);
+      const memory = entryMemory(image);
+      const lines = listingLines(listing(listingSource(db, image, memory, range), range.start, range.end, { code: call.flag("code") }));
       const out = call.string("out");
-      if (out !== undefined) return { lines: lines.length, ...writeReported(out, lines.map((line) => `${line}\n`).join(""), { what: "--out" }) };
-      return { lines: list(call, lines, (line) => line, "a larger --max-listed, a smaller <range>, or --out <file> for all lines") };
+      const body = out !== undefined ? { lines: lines.length, ...writeReported(out, lines.map((line) => `${line}\n`).join(""), { what: "--out" }) } : { lines: list(call, lines, (line) => line, "a larger --max-listed, a smaller <range>, or --out <file> for all lines") };
+      // A range outside the program has no lines: the hint names the ranges that have them.
+      if (memory.segments.some((part) => rangesOverlap(part, range))) return body;
+      const held = `${memory.segments.map(formatC64Range).join(", ")}${memory.fromState.length === 0 ? "" : ` (the segments, and ${memory.fromState.map(formatC64Range).join(", ")} of the entry state)`}`;
+      return reply(body, { hint: `The range ${formatC64Range(range)} is outside the program. The program has bytes only in ${held}. Give a range in one of them.` });
     },
   ),
 ];
@@ -1003,7 +1027,7 @@ const WRITE_COMMANDS: CommandSpec[] = [
   writeCommand(
     {
       name: "release",
-      summary: "Records a release of the program from its PRG or the image.json of its capture: the knowledge keeps the bytes of the release, and the path and the SHA-256 of the file. The base release is the one whose bytes are the program of the knowledge.",
+      summary: "Records a release of the program from its PRG or the image.json of its capture: the knowledge keeps the bytes of the release, and the path and the SHA-256 of the program file. For an image.json, the program file is the file that the capture ran. The base release is the one whose bytes are the program of the knowledge.",
       subjects: [{ name: "<label>", help: "the release label, for example FIRESTAR or V2" }],
       options: {
         file: { kind: "path", value: "<file>", help: "the PRG or image.json of the release. After the write, the knowledge does not need the file", required: true },
@@ -1017,23 +1041,19 @@ const WRITE_COMMANDS: CommandSpec[] = [
       const image = readImage(file);
       const commentText = call.string("comment");
       const base = call.flag("base");
+      // The image.json of a capture names the program file that the capture ran: the release cites that file, as git ignores a capture in local/.
+      const cited = image.program === undefined ? { file, sha256: sha256(readProjectFile(file).bytes) } : checkedProgramCitation(file, image.program);
       // The base release has no bytes of its own: its bytes are the program.
       const request = {
         space: call.space,
         label: call.subject(0),
-        file,
-        sha256: sha256(readProjectFile(file).bytes),
+        ...cited,
         ...(base ? { base } : { rows: memoryRows(image.segments, image.byteAt) }),
         ...(commentText === undefined ? {} : { comment: commentText }),
       };
       return (db) => {
         if (base) {
-          const program = requireProgram(db, call.space);
-          const same = JSON.stringify(program.segments) === JSON.stringify(image.segments) && program.segments.every((segment) => {
-            for (let address = segment.start; address <= segment.end; address++) if (program.byteAt(address) !== image.byteAt(address)) return false;
-            return true;
-          });
-          if (!same) throw new Refusal("invalid-input", `The bytes of ${file} are not the program of the knowledge. Give --base only to the release whose file image put into the knowledge.`);
+          if (!isProgram(requireProgram(db, call.space), image)) throw new Refusal("invalid-input", `The bytes of ${file} are not the program of the knowledge${inSpace(call.space)}. Give --base only to the release whose file image put into the knowledge.`);
         }
         const bytes = image.segments.reduce((sum, segment) => sum + segment.end - segment.start + 1, 0);
         return { ...shown(setRelease(db, context, request), "release", release), bytes };
@@ -1177,6 +1197,8 @@ const WRITE_COMMANDS: CommandSpec[] = [
       name: "coverage",
       summary: "Puts coverage maps of the emulator, of a run or of a recording folder into the coverage of the knowledge. Each map is named by its path: a new map of a path replaces the earlier map of that path, and --evidence coverage:<path> cites it.",
       subjects: [{ name: "<map>", help: "a 64 KiB coverage map, or a recording folder: then its coverage map", list: true }],
+      options: LIST,
+      notes: "commentsToCheck lists the comments at the addresses that the runs now execute or no longer execute. executed is true when the runs now execute the address.",
     },
     (call, context) => {
       const maps = call.subjects.map((given) => {
@@ -1186,14 +1208,30 @@ const WRITE_COMMANDS: CommandSpec[] = [
       });
       return (db) => {
         const { revision, current } = addCoverage(db, context, { space: call.space, maps });
-        const body = { revision, ...spaceOf(current), imported: current.imported, replaced: current.replaced, known: current.known, added: current.added, removed: current.removed };
+        // A comment can tell what the runs execute: where that changed, its claim can be false now. The script does not read the text.
+        const toCheck = current.added === 0 && current.removed === 0 ? [] : listComments(db, undefined, undefined, call.space).filter((row) => current.executeChange(row.address) !== undefined);
+        const checked = (row: CommentRow) => ({ ...comment(row), executed: current.executeChange(row.address) === "gained" });
+        const body = {
+          revision,
+          ...spaceOf(current),
+          imported: current.imported,
+          replaced: current.replaced,
+          known: current.known,
+          added: current.added,
+          removed: current.removed,
+          ...(toCheck.length === 0 ? {} : { commentsToCheck: list(call, toCheck, checked, MORE) }),
+        };
+        const next =
+          toCheck.length === 0
+            ? "Generate the source again, then the reference."
+            : `${toCheck.length} comment${toCheck.length === 1 ? " is" : "s are"} at addresses that the runs now execute or no longer execute: see commentsToCheck. Read what each one tells about the runs, and correct each comment that is no longer true. Then generate the source again, then the reference.`;
         // Only a range that the coverage gained or lost changes the source and the reference.
         const hint =
           revision === null
             ? "The knowledge has each map already. Nothing changed."
             : current.added === 0 && current.removed === 0
               ? "The coverage did not change. The knowledge keeps the maps as evidence. The source and the reference do not change."
-              : `The coverage gained ${current.added} and lost ${current.removed} ranges of accesses. They can change the leftovers and the code that no run executed. Generate the source again, then the reference.`;
+              : `The coverage gained ${current.added} and lost ${current.removed} ranges of accesses. They can change the leftovers and the code that no run executed. ${next}`;
         return reply(body, { hint });
       };
     },
@@ -1260,11 +1298,11 @@ const VERDICT: CommandSpec = {
   options: {
     placement: { kind: "choice", value: "<line|side>", choices: COMMENT_PLACEMENTS, help: "the placement of the comment, when the sample has a line and a side comment at the address" },
     class: { kind: "choice", value: "<class>", choices: CHECK_CLASSES, help: `with wrong: the class of the error, one of ${CHECK_CLASSES.join(", ")}` },
-    why: { kind: "text", value: "<text>", help: "with wrong: the evidence, with the addresses and the instructions. With unsure: the run that can show the claim" },
+    why: { kind: "text", value: "<text>", help: "with wrong: the evidence, with the addresses and the instructions. With unsure: the run that can show the claim. With correct: the evidence, optional" },
     text: { kind: "text", value: "<text>", help: "with wrong: the correct comment" },
     name: { kind: "text", value: "<name>", help: "with wrong: the correct name at the address" },
   },
-  notes: "A wrong verdict needs --class, --why, and --text or --name. An unsure verdict needs --why. A new verdict of a comment replaces its earlier verdict.",
+  notes: "A wrong verdict needs --class, --why, and --text or --name. An unsure verdict needs --why. A correct verdict can have --why. A new verdict of a comment replaces its earlier verdict.",
   run: (call) => {
     const seed = seedOf(call);
     const sample = sampleOf(seed);
@@ -1311,12 +1349,11 @@ const CHECKS: CommandSpec = {
 /** join: the batches of agents that worked in parallel, as one list of writes. With --apply, it writes them as one revision. */
 const JOIN: CommandSpec = {
   name: "join",
-  summary: "Joins the batches of agents that worked in parallel into one list of writes, and shows it. With --apply, it writes the list as one revision, or nothing when one write is refused.",
+  summary: "Joins the batches of agents that worked in parallel into one list of writes, and shows it. One batch shows its own writes. With --apply, it writes the list as one revision, or nothing when one write is refused.",
   subjects: [{ name: "<batch>", help: 'a batch: a list of writes, or {"owner": {"start": "$1000", "end": "$1fff"}, "ops": [...]}', list: true }],
-  options: { ...WRITE, apply: { kind: "flag", help: "write the joined writes to the project knowledge as one revision. Without it, the result only shows them" }, ...LIST },
+  options: { ...WRITE, apply: { kind: "flag", help: "write the joined writes to the project knowledge as one revision. Without it, the script does every check of --apply, writes nothing and shows the writes" }, ...LIST },
   notes: "At an address in the owner range of a batch, its name, comment, operand and module win, and its regions come last. One name or one module file at two addresses writes nothing.",
   run: (call) => {
-    if (call.subjects.length < 2) throw new UsageError("join needs two or more batch files.");
     const batches: Batch[] = call.subjects.map((file) => {
       const value = readProjectJson(file);
       const shaped = Array.isArray(value) ? { ops: value } : (value as { owner?: unknown; ops?: unknown });
@@ -1341,11 +1378,13 @@ const JOIN: CommandSpec = {
     const joined = joinBatches(batches);
     const choice = (item: JoinChoice) => ({ ...item, at: typeof item.at === "number" ? formatC64Address(item.at) : item.at, ...(item.space === DEFAULT_SPACE ? { space: undefined } : {}) });
     if (joined.clashes.length > 0) {
-      const clash = (item: JoinClash) => `${item.what} ${item.value} at ${item.places.map((place) => `${formatC64Address(place.address)} (${place.file})`).join(" and ")}${item.space === DEFAULT_SPACE ? "" : ` in ${item.space}`}`;
+      const clash = (item: JoinClash) => `${item.what} ${item.value} at ${item.places.map((place) => `${formatC64Address(place.address)} (${place.file})`).join(" and ")}${inSpace(item.space)}`;
       throw new Refusal("conflict", `The batches give one ${joined.clashes.map(clash).join(", one ")}. Nothing was written. Give each name and each module file one address in the batches, then join again.`);
     }
     const shown = { repeated: joined.repeated, choices: joined.choices.map(choice) };
     if (call.flag("apply")) return { ...withWrite((db) => applied(db, contextOf(call), joined.ops)), ...shown };
+    // The writes run as a trial: every check of --apply runs, and nothing is written.
+    withTrial((db) => applied(db, contextOf(call), joined.ops));
     const body = { writes: listed(joined.ops.map(batchJson), call.count("max-listed")!, (write) => write, MORE), ...shown };
     return reply(body, { hint: "Examine each item of choices and writes. Then nextAction writes them to the project knowledge as one revision.", nextAction: call.next("join", ...call.subjects, "--apply") });
   },

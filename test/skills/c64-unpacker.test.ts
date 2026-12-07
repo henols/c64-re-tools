@@ -1,15 +1,17 @@
 // The c64-unpacker packing evidence. No emulator needed.
 
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { inspect, writtenThenExecuted } from "../../skills/c64-unpacker/scripts/lib/evidence.ts";
-import { removeStaleFiles } from "../../skills/c64-unpacker/scripts/lib/machine.ts";
-import { callReturn, captureSegments, executedIn, stageCandidates, stagePoints, usedAfterEntry, withoutRanges } from "../../skills/c64-unpacker/scripts/lib/stages.ts";
+import { capturedProgram, fromHere, readAsRam, removeStaleFiles, vicRam } from "../../skills/c64-unpacker/scripts/lib/machine.ts";
+import { callReturn, captureSegments, droppedRanges, executedIn, notExecutedUnderIo, stageCandidates, stagePoints, usedAfterEntry, withoutRanges } from "../../skills/c64-unpacker/scripts/lib/stages.ts";
 import { COVERAGE, formatC64Address } from "../../src/c64.ts";
 import { prg, SYS_2061 } from "../../src/c64.testkit.ts";
+import { WireFailure } from "../../src/protocol/messages.ts";
 import { xorPackedPrg } from "../fixtures/prg/xor-packed.ts";
 import { runScriptSync, scratchDir, seededBytes, skillScript } from "../kit.ts";
 
@@ -202,8 +204,10 @@ test("capture segments do not overlap, and a block that later stages wrote over 
     0x8ab2,
   );
   // The blocks that are all in pages 0-3 are in the entry state: the program starts at the block of stage 2 that goes past $03ff.
+  // The RAM under the I/O area is a segment of its own.
   assert.deepEqual(segments, [
-    { start: 0x00c5, end: 0xd0ff, writtenBy: 3 },
+    { start: 0x00c5, end: 0xcfff, writtenBy: 3 },
+    { start: 0xd000, end: 0xd0ff, writtenBy: 3 },
     { start: 0xe000, end: 0xffff, writtenBy: 2 },
   ]);
 });
@@ -249,9 +253,53 @@ test("after the entry, the program uses the RAM that it executes, and the RAM th
   );
 });
 
+test("the RAM under the I/O area is a block and a segment of its own, so a leftover around it drops only its own part, and the capture gives what it dropped", () => {
+  // The TBC crack of Bruce Lee in the field run of 2.8.0-rc.2: the decruncher at $0100 changes $0800-$ffff, also the RAM
+  // under the I/O area. $0800 copies the game code to $cf00-$cfff and $d800-$ffff and a relocator to $c000, and the
+  // relocator moves the game to $033c-$a9ff. As one block, $0800-$ffff held the relocator at $c000, and the leftover rule
+  // dropped the music, the sound and the demo input at $e000-$ffff with it.
+  const stages = [
+    { entry: 0x0827, wrote: [range(0x000d, 0x000d), range(0x0014, 0x0015), range(0x0022, 0x0022), range(0x004d, 0x004d), range(0x0056, 0x0056), range(0x005d, 0x0070), range(0x007a, 0x007a), range(0x0100, 0x01ff)] },
+    { entry: 0x0100, wrote: [range(0x0001, 0x0001), range(0x0091, 0x0091), range(0x00a2, 0x00a2), range(0x00ac, 0x00af), range(0x00c0, 0x00c0), range(0x00c5, 0x00c5), range(0x00cb, 0x00cb), range(0x01f8, 0x01ff), range(0x028d, 0x028e), range(0x0800, 0xffff)] },
+    {
+      entry: 0x0800,
+      wrote: [range(0x0001, 0x0001), range(0x0091, 0x0091), range(0x00a1, 0x00a2), range(0x00c0, 0x00c0), range(0x00c5, 0x00c6), range(0x00cb, 0x00cb), range(0x00fb, 0x00fe), range(0x01f8, 0x01ff), range(0x028d, 0x028e), range(0xc000, 0xc1ff), range(0xcf00, 0xcfff), range(0xd800, 0xffff)],
+    },
+    { entry: 0xc000, wrote: [range(0x0000, 0x0002), range(0x0080, 0x0080), range(0x00ba, 0x00bb), range(0x01fe, 0x01ff), range(0x0301, 0x0303), range(0x0313, 0x0313), range(0x0318, 0x0319), range(0x033c, 0xa9ff), range(0xc020, 0xc020), range(0xc025, 0xc025)] },
+    { entry: 0x0400, wrote: [] },
+  ];
+  // The RAM at $d000-$dfff holds no entry of a later stage: it is a segment, and it does not join $e000-$ffff.
+  const segments = captureSegments(stages, 0x0400);
+  assert.deepEqual(segments, [
+    { start: 0x033c, end: 0xa9ff, writtenBy: 3 },
+    { start: 0xd000, end: 0xdfff, writtenBy: 2 },
+    { start: 0xe000, end: 0xffff, writtenBy: 2 },
+  ]);
+  // The rest of the decruncher's block holds the relocator, and the relocator writes its variables in itself. Each byte is
+  // given once, with the last stage that wrote it, and the stack page that stage 0 wrote is in the entry state.
+  assert.deepEqual(droppedRanges(stages, 0x0400, segments), [
+    { start: 0xaa00, end: 0xbfff, writtenBy: 1, stageEntry: 0xc000 },
+    { start: 0xc000, end: 0xc01f, writtenBy: 2, stageEntry: 0xc000 },
+    { start: 0xc020, end: 0xc020, writtenBy: 3, stageEntry: 0xc000 },
+    { start: 0xc021, end: 0xc024, writtenBy: 2, stageEntry: 0xc000 },
+    { start: 0xc025, end: 0xc025, writtenBy: 3, stageEntry: 0xc000 },
+    { start: 0xc026, end: 0xc1ff, writtenBy: 2, stageEntry: 0xc000 },
+    { start: 0xc200, end: 0xceff, writtenBy: 1, stageEntry: 0xc000 },
+    { start: 0xcf00, end: 0xcfff, writtenBy: 2, stageEntry: 0xc000 },
+  ]);
+  assert.deepEqual(
+    droppedRanges(stages, 0x0400, [...segments, range(0xc000, 0xc1ff)]),
+    [
+      { start: 0xaa00, end: 0xbfff, writtenBy: 1, stageEntry: 0xc000 },
+      { start: 0xc200, end: 0xceff, writtenBy: 1, stageEntry: 0xc000 },
+      { start: 0xcf00, end: 0xcfff, writtenBy: 2, stageEntry: 0xc000 },
+    ],
+    "an excluded range is no drop",
+  );
+});
+
 test("a part of a leftover that the program uses after its entry is a segment; a loader variable and the parts that it does not use are not", () => {
-  // The Bruce Lee field run of 2.8.0-rc.2: the decruncher at $0100 writes $0800-$ffff, $0800 copies the game code to
-  // $cf00-$cfff and $d800-$ffff and a relocator to $c000, and the relocator moves the game to $033c-$a9ff.
+  // The stages of the TBC crack of Bruce Lee, without the small blocks.
   const stages = [
     { entry: 0x0827, wrote: [range(0x0100, 0x01ff)] },
     { entry: 0x0100, wrote: [range(0x0800, 0xffff)] },
@@ -259,24 +307,56 @@ test("a part of a leftover that the program uses after its entry is a segment; a
     { entry: 0xc000, wrote: [range(0x033c, 0xa9ff), range(0xc020, 0xc020), range(0xc025, 0xc025)] },
     { entry: 0x0400, wrote: [] },
   ];
-  assert.deepEqual(captureSegments(stages, 0x0400), [{ start: 0x033c, end: 0xa9ff, writtenBy: 3 }], "without the use after the entry");
-  // After the entry, the game runs its code at $e000, reads $cf8f, and reads and writes its work area at $aa00-$cb3f.
+  // After the entry, the game reads $cf8f, and reads and writes its work area at $aa00-$cb3f: the game code at $cf00-$cfff is a segment.
   const map = new Uint8Array(0x10000);
-  map[0xe000] = COVERAGE.ramExecute;
   map[0xcf8f] = COVERAGE.ramRead;
   map.fill(COVERAGE.ramRead | COVERAGE.ramWrite, 0xaa00, 0xcb40);
-  assert.deepEqual(captureSegments(stages, 0x0400, { used: usedAfterEntry(map) }), [
+  const used = usedAfterEntry(map);
+  const segments = captureSegments(stages, 0x0400, { used });
+  assert.deepEqual(segments, [
     { start: 0x033c, end: 0xa9ff, writtenBy: 3 },
     { start: 0xcf00, end: 0xcfff, writtenBy: 2 },
-    { start: 0xd800, end: 0xffff, writtenBy: 2 },
+    { start: 0xd000, end: 0xdfff, writtenBy: 2 },
+    { start: 0xe000, end: 0xffff, writtenBy: 2 },
   ]);
+  // No code ran in the RAM under the I/O area, and the map cannot show a read there: the capture names that segment,
+  // without the screen at $dc00 that the VIC-II shows.
+  assert.deepEqual(notExecutedUnderIo(segments, used, [range(0xdc00, 0xdfe7), range(0xe000, 0xff3f)]), [
+    { start: 0xd000, end: 0xdbff, writtenBy: 2 },
+    { start: 0xdfe8, end: 0xdfff, writtenBy: 2 },
+  ]);
+  assert.deepEqual(notExecutedUnderIo(segments, used, [range(0xd000, 0xdfff)]), [], "a segment that the VIC-II shows all of");
   // Code at $c300 that the decruncher wrote and the program runs: the bytes of the decruncher there are a segment, the relocator at $c000 is not.
   map[0xc300] = COVERAGE.ramExecute;
+  map[0xd100] = COVERAGE.ioExecute;
   assert.deepEqual(captureSegments(stages, 0x0400, { used: usedAfterEntry(map) }), [
     { start: 0x033c, end: 0xa9ff, writtenBy: 3 },
     { start: 0xc200, end: 0xcfff, writtenBy: 2 },
-    { start: 0xd800, end: 0xffff, writtenBy: 2 },
+    { start: 0xd000, end: 0xdfff, writtenBy: 2 },
+    { start: 0xe000, end: 0xffff, writtenBy: 2 },
   ]);
+  assert.deepEqual(notExecutedUnderIo(segments, usedAfterEntry(map), []), [], "code that ran under the I/O area shows that the program uses it");
+});
+
+test("the RAM that the VIC-II shows is its screen, its bitmap or its charset in RAM, and the pointer and the data of each sprite that is on", () => {
+  /** The VIC-II registers and CIA 2 with the values of each register in `set`. */
+  const io = (set: Record<number, number>, dd00: number) => {
+    const vic = new Uint8Array(0x2f);
+    for (const [register, value] of Object.entries(set)) vic[Number(register)] = value;
+    return { vic, cia2: Uint8Array.from([dd00, 0xff, 0x3f, 0x00]) };
+  };
+  const memory = new Uint8Array(0x10000);
+  // The TBC loading stage of Bruce Lee: VIC bank 3, a hires bitmap at $e000 and its screen at $dc00, no sprite.
+  const loading = io({ 0x11: 0x3b, 0x18: 0x79 }, 0xc0);
+  assert.deepEqual(vicRam(loading, memory), [range(0xdc00, 0xdfe7), range(0xe000, 0xff3f)]);
+  // Sprites 0 and 7 on: each pointer at the end of the screen gives 64 data bytes in the bank.
+  memory[0xdff8] = 0x10;
+  memory[0xdfff] = 0x80;
+  loading.vic[0x15] = 0x81;
+  assert.deepEqual(vicRam(loading, memory).slice(2), [range(0xdff8, 0xdff8), range(0xc400, 0xc43f), range(0xdfff, 0xdfff), range(0xe000, 0xe03f)]);
+  // A text screen: the charset in RAM is shown, the character ROM at $1000-$1fff of VIC bank 0 is not RAM.
+  assert.deepEqual(vicRam(io({ 0x11: 0x1b, 0x18: 0x1c }, 0x97), memory), [range(0x0400, 0x07e7), range(0x3000, 0x37ff)]);
+  assert.deepEqual(vicRam(io({ 0x11: 0x1b, 0x18: 0x14 }, 0x97), memory), [range(0x0400, 0x07e7)]);
 });
 
 test("a capture entry that no stage wrote is in the loaded bytes: the range of the PRG is a segment, joined with the blocks that it touches", () => {
@@ -287,6 +367,16 @@ test("a capture entry that no stage wrote is in the loaded bytes: the range of t
     { start: 0xc000, end: 0xc0ff, writtenBy: 0 },
   ]);
   assert.deepEqual(captureSegments([{ entry: 0x8000, wrote: [range(0xa000, 0xa0ff)] }], 0x81ff, { loaded: range(0x0801, 0x9fff) }), [{ start: 0x0801, end: 0xa0ff, loaded: true }], "a block that touches the loaded range joins it");
+  // A block that overlaps the loaded range over the start of the I/O area: the join is cut there.
+  assert.deepEqual(captureSegments([{ entry: 0x8000, wrote: [range(0xd000, 0xd7ff)] }], 0x81ff, { loaded: range(0x0801, 0xd3ff) }), [
+    { start: 0x0801, end: 0xcfff, loaded: true },
+    { start: 0xd000, end: 0xd7ff, loaded: true },
+  ]);
+  // The RAM under the I/O area stays a segment of its own, also next to the loaded range.
+  assert.deepEqual(captureSegments([{ entry: 0x8000, wrote: [range(0xd000, 0xdfff)] }], 0x81ff, { loaded: range(0x0801, 0xcfff) }), [
+    { start: 0x0801, end: 0xcfff, loaded: true },
+    { start: 0xd000, end: 0xdfff, writtenBy: 0 },
+  ]);
   // A written block holds the entry: the loaded bytes are the packer, not a segment.
   assert.deepEqual(captureSegments([{ entry: 0x080d, wrote: [range(0xc000, 0xc0ff)] }], 0xc000, { loaded: range(0x0801, 0x0fff) }), [{ start: 0xc000, end: 0xc0ff, writtenBy: 0 }]);
 });
@@ -331,6 +421,22 @@ test("a block with the code of a later intermediate stage is a leftover; the blo
   assert.deepEqual(captureSegments(moved, 0x0801), [{ start: 0x0723, end: 0x5fff, writtenBy: 3 }]);
 });
 
+test("a capture names the program file that it ran by its path in the project, and no file outside the project", () => {
+  const root = join(project, "program");
+  mkdirSync(join(root, ".c64-re-tools"), { recursive: true });
+  mkdirSync(join(root, "releases"));
+  writeFileSync(join(root, "releases", "game.prg"), "game");
+  const cwd = process.cwd();
+  process.chdir(root);
+  try {
+    // The SHA-256 is of the bytes that ran.
+    assert.deepEqual(capturedProgram("./releases/../releases/game.prg", Buffer.from("game")), { file: "releases/game.prg", sha256: createHash("sha256").update("game").digest("hex") });
+    assert.equal(capturedProgram("../outside.prg", Buffer.from("game")), undefined);
+  } finally {
+    process.chdir(cwd);
+  }
+});
+
 test("a capture again into its folder removes the segment PRGs and the drive RAM of the earlier capture, and no other file", { skip: process.platform === "win32" ? "a symbolic link needs extra rights on Windows" : false }, () => {
   const root = join(project, "recapture");
   const folder = join(root, ".c64-re-tools", "local", "capture");
@@ -347,4 +453,82 @@ test("a capture again into its folder removes the segment PRGs and the drive RAM
     process.chdir(cwd);
   }
   assert.deepEqual(readdirSync(folder).sort(), ["SEGMENT-2000-2FFF.PRG", "entry_state.json", "image.bin", "image.json", "notes.txt", "segment-1000-1fff.prg", "segment-1000-1fff.prg.bak", "segment-3000-3fff.prg"]);
+});
+
+/**
+ * A stand-in emulator for the RAM check: each run stops at a watchpoint with the next of `stops` (the range index and the
+ * opcode in the CPU history), and after the last one runs all frames. With "stores", each run stops at a store.
+ */
+function ramCheckClient(stops: Array<{ range: number; opcode: number } | "jam" | "late"> | "stores", refuseAdd?: WireFailure, timing = true) {
+  const ranges = new Map<number, number>();
+  let next = 0;
+  let last = 0;
+  const client = {
+    snapshot: async () => ({}),
+    observe: async () => (timing ? { timing: { rasterLine: 0, rasterCycle: 0 } } : {}),
+    watchpoint: async (params: { action: string; address?: number; id?: number }) => {
+      if (params.action === "add") {
+        if (refuseAdd !== undefined) throw refuseAdd;
+        const id = ranges.size + 1;
+        ranges.set(id, params.address! < 0xd200 ? 0 : 1);
+        return { id };
+      }
+      return { removed: true, id: params.id };
+    },
+    execution: async () => {
+      const stop = stops === "stores" ? { range: 1, opcode: 0x9d } : stops[next++];
+      if (stop === undefined) return { state: "stopped", advancedFrames: 250, stopReason: "frames" };
+      if (stop === "jam") return { state: "stopped", advancedFrames: 10, stopReason: "jam" };
+      if (stop === "late") throw new WireFailure("operation-failed", "The emulator did not reach the next frame in time.");
+      last = stop.opcode;
+      const id = [...ranges].find(([, range]) => range === stop.range)![0];
+      return { state: "stopped", advancedFrames: 0, stopReason: "watchpoint", pointId: id };
+    },
+    cpuHistory: async () => ({ entries: [{ bytes: last.toString(16).padStart(2, "0") }] }),
+  };
+  return client as unknown as Parameters<typeof readAsRam>[0];
+}
+
+test("the RAM check under the I/O area takes no stop after a store as a read, and gives the ranges as not decided when the stores end the check", async () => {
+  const ranges = [{ start: 0xd000, end: 0xd0ff }, { start: 0xd200, end: 0xd3ff }];
+  // STA $d300,X, then LDA $d080: only the load is a read.
+  assert.deepEqual(await readAsRam(ramCheckClient([{ range: 1, opcode: 0x9d }, { range: 0, opcode: 0xad }]), ranges, 250), { read: [ranges[0]], undecided: [] });
+  // Stores only: the guard ends the check, and no range counts as not read.
+  assert.deepEqual(await readAsRam(ramCheckClient("stores"), ranges, 250), { read: [], undecided: ranges });
+  // A JAM before the frames ran: the range without a read is not decided.
+  assert.deepEqual(await readAsRam(ramCheckClient([{ range: 0, opcode: 0xad }, "jam"]), ranges, 250), { read: [ranges[0]], undecided: [ranges[1]] });
+  // A frame that does not come in time, and a check whose time is over, end the check without a failure.
+  assert.deepEqual(await readAsRam(ramCheckClient(["late"]), ranges, 250), { read: [], undecided: ranges });
+  assert.deepEqual(await readAsRam(ramCheckClient([]), ranges, 250, 0), { read: [], undecided: ranges });
+  // A watchpoint that the emulator refuses ends the check too; a lost session fails it.
+  assert.deepEqual(await readAsRam(ramCheckClient([], new WireFailure("invalid-input", "no condition")), ranges, 250), { read: [], undecided: ranges });
+  await assert.rejects(readAsRam(ramCheckClient([], new WireFailure("machine-unavailable", "lost")), ranges, 250), /lost/);
+  // No raster position from the emulator ends the check too.
+  assert.deepEqual(await readAsRam(ramCheckClient([], undefined, false), ranges, 250), { read: [], undecided: ranges });
+});
+
+test("fromHere removes its snapshot also when the restore fails, and throws the error of the work with the failed restore in it", async () => {
+  const client = (restoreFails: boolean) => {
+    const actions: string[] = [];
+    return {
+      actions,
+      client: {
+        snapshot: async ({ action }: { action: string }) => {
+          actions.push(action);
+          if (action === "restore" && restoreFails) throw new Error("restore failed");
+          return {};
+        },
+      } as unknown as Parameters<typeof fromHere>[0],
+    };
+  };
+  const both = client(true);
+  await assert.rejects(fromHere(both.client, async () => Promise.reject(new Error("work failed"))), /^Error: work failed\. The machine did not go back to the snapshot: restore failed$/);
+  assert.deepEqual(both.actions, ["save", "restore", "remove"]);
+  // A work that throws no Error still names the failed restore.
+  const text = client(true);
+  await assert.rejects(fromHere(text.client, async () => Promise.reject("work failed")), /^Error: work failed\. The machine did not go back to the snapshot: restore failed$/);
+  const restore = client(true);
+  await assert.rejects(fromHere(restore.client, async () => 1), /restore failed/);
+  assert.deepEqual(restore.actions, ["save", "restore", "remove"]);
+  assert.equal(await fromHere(client(false).client, async () => 7), 7);
 });

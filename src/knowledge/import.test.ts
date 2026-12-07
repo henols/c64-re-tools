@@ -32,7 +32,7 @@ test("a re-analysis closes the analyzer's own name that it no longer finds; anal
 
   const second = importFindings(db, findings("decompiler", 0x2000, 0x22ff, { symbols: [{ address: 0x2100, name: "FUN_2100", kind: "routine" }] }));
   assert.equal(second.revision, nth(db, 2));
-  assert.deepEqual(second.names, { added: 0, changed: 0, retired: 1, unchanged: 1, suppressed: 0 });
+  assert.deepEqual(second.names, { added: 0, changed: 0, retired: 1, unchanged: 1, suppressed: 0, onExecutedCode: 0 });
   assert.deepEqual(analyzerNamesAt(db, 0x2200), []);
   assert.equal(analyzerNamesAt(db, 0x2100)[0]?.revision, nth(db, 1), "the unchanged name keeps its row");
   assert.equal(count(db, `SELECT count(*) AS n FROM analyzer_names WHERE address = 8704 AND valid_to_revision = '${nth(db, 2)}'`), 1, "the old row stays in history");
@@ -80,7 +80,7 @@ test("a targeted region re-analysis keeps the parts outside its coverage", () =>
   importFindings(db, findings("dxa", 0x2000, 0x2fff, { regions: [{ start: 0x2000, end: 0x2fff, type: "code" }] }));
   const result = importFindings(db, findings("dxa", 0x2400, 0x24ff, { regions: [{ start: 0x2400, end: 0x24ff, type: "bytes" }] }));
   assert.equal(result.revision, nth(db, 2));
-  assert.deepEqual(result.regions, { added: 0, changed: 1, retired: 0, unchanged: 0, suppressed: 0 }, "the covered part changed its type");
+  assert.deepEqual(result.regions, { added: 0, changed: 1, retired: 0, unchanged: 0, suppressed: 0, onExecutedCode: 0 }, "the covered part changed its type");
   assert.deepEqual(regionList(db), [
     [0x2000, 0x23ff, "code", "dxa"],
     [0x2400, 0x24ff, "bytes", "dxa"],
@@ -91,7 +91,7 @@ test("a targeted region re-analysis keeps the parts outside its coverage", () =>
   assert.equal(importFindings(db, findings("dxa", 0x2300, 0x24ff, { regions: [{ start: 0x2300, end: 0x23ff, type: "code" }, { start: 0x2400, end: 0x24ff, type: "bytes" }] })).revision, null);
   // A region type that changes in place counts as changed.
   const changed = importFindings(db, findings("dxa", 0x2400, 0x24ff, { regions: [{ start: 0x2400, end: 0x24ff, type: "words" }] }));
-  assert.deepEqual(changed.regions, { added: 0, changed: 1, retired: 0, unchanged: 0, suppressed: 0 });
+  assert.deepEqual(changed.regions, { added: 0, changed: 1, retired: 0, unchanged: 0, suppressed: 0, onExecutedCode: 0 });
 });
 
 test("semantic knowledge is kept; only a code/data disagreement is a conflict; a reference from data is false code", () => {
@@ -285,7 +285,7 @@ test("a re-run replaces all of the analyzer's own names in its coverage, also wh
   ]));
   const moved = importFindings(db, partial([{ address: 0x2300, name: "FUN_main", kind: "routine" }]));
   assert.deepEqual(moved.conflicts, []);
-  assert.deepEqual(moved.names, { added: 1, changed: 0, retired: 2, unchanged: 0, suppressed: 0 });
+  assert.deepEqual(moved.names, { added: 1, changed: 0, retired: 2, unchanged: 0, suppressed: 0, onExecutedCode: 0 });
   assert.deepEqual(listAnalyzerNames(db).map((symbol) => [symbol.address, symbol.name]), [[0x2300, "FUN_main"]]);
 });
 
@@ -294,7 +294,7 @@ test("a non-authoritative region import changes the type of the analyzer's own r
   const partial = (regions: NormalizedFindings["regions"]) => findings("dxa", 0x2000, 0x2fff, { authoritative: { regions: false }, regions });
   importFindings(db, partial([{ start: 0x2000, end: 0x20ff, type: "bytes" }, { start: 0x2400, end: 0x24ff, type: "code" }]));
   const result = importFindings(db, partial([{ start: 0x2080, end: 0x217f, type: "code" }, { start: 0x2400, end: 0x24ff, type: "code" }]));
-  assert.deepEqual(result.regions, { added: 1, changed: 1, retired: 0, unchanged: 1, suppressed: 0 });
+  assert.deepEqual(result.regions, { added: 1, changed: 1, retired: 0, unchanged: 1, suppressed: 0, onExecutedCode: 0 });
   assert.deepEqual(regionList(db), [
     [0x2000, 0x207f, "bytes", "dxa"],
     [0x2080, 0x217f, "code", "dxa"],
@@ -395,9 +395,11 @@ test("a JMP table is code, and dual-use bytes conflict with no finding", () => {
   const db = fresh();
   classifyRegion(db, { origin: "llm" }, { start: 0x0500, end: 0x0508, type: "jumps" });
   classifyRegion(db, { origin: "llm" }, { start: 0x0408, end: 0x0409, type: "dual-use" });
+  renameSymbol(db, { origin: "llm" }, { address: 0x0408, name: "frame_count", kind: "variable" });
   const result = importFindings(
     db,
     findings("decompiler", 0x0400, 0x05ff, {
+      symbols: [{ address: 0x0408, name: "FUN_0408", kind: "routine" }],
       regions: [
         { start: 0x0400, end: 0x04ff, type: "code" },
         { start: 0x0500, end: 0x0508, type: "bytes" },
@@ -405,9 +407,9 @@ test("a JMP table is code, and dual-use bytes conflict with no finding", () => {
     }),
   );
   assert.deepEqual(
-    result.conflicts.map((conflict) => (conflict.category === "region" ? [conflict.start, conflict.end, conflict.current.type] : [])),
+    result.conflicts.map((conflict) => (conflict.category === "region" ? [conflict.start, conflict.end, conflict.current.type] : [conflict.category])),
     [[0x0500, 0x0508, "jumps"]],
-    "data over a JMP table conflicts; code over dual-use bytes does not",
+    "data over a JMP table conflicts; code over dual-use bytes and a routine at a variable in them do not",
   );
 });
 
@@ -482,13 +484,22 @@ test("a re-run does not replace the analyzer's own code with data where a run ex
     [0x1386, 0x147d, "code", "dxa"],
     [0x147e, 0x1487, "bytes", "dxa"],
   ]);
-  // Executed code holds the same way, also with no name there.
+  // Executed code holds the same way, also with no name there. The knowledge holds the executed start as code, so the finding is only counted.
   const run = fresh();
   importFindings(run, findings("decompiler", 0x2000, 0x20ff, { regions: [{ start: 0x2000, end: 0x20ff, type: "code" }] }));
   const executed = importFindings(run, findings("decompiler", 0x2000, 0x20ff, { regions: [{ start: 0x2000, end: 0x207f, type: "code" }, { start: 0x2080, end: 0x20ff, type: "bytes" }], executed: (address) => address === 0x2090 }));
-  assert.deepEqual(executed.conflicts, [{ category: "code-evidence", start: 0x2080, end: 0x20ff, finding: { type: "bytes" }, executed: 0x2090 }]);
+  assert.deepEqual(executed.conflicts, []);
+  assert.equal(executed.regions.onExecutedCode, 1);
   assert.deepEqual(regionList(run), [[0x2000, 0x20ff, "code", "decompiler"]]);
   assert.equal(executed.revision, null, "nothing changed");
+  // An executed start that no code region of the knowledge holds leaves a decision: the finding is a conflict.
+  const bare = fresh();
+  const first = importFindings(bare, findings("dxa", 0x3000, 0x30ff, { regions: [{ start: 0x3000, end: 0x30ff, type: "bytes" }], executed: (address) => address === 0x3010 }));
+  assert.deepEqual(first.conflicts, [{ category: "code-evidence", start: 0x3000, end: 0x30ff, finding: { type: "bytes" }, executed: 0x3010 }]);
+  assert.equal(first.regions.onExecutedCode, 0);
+  classifyRegion(bare, { origin: "llm" }, { start: 0x3000, end: 0x301f, type: "code" });
+  const part = importFindings(bare, findings("dxa", 0x3000, 0x30ff, { regions: [{ start: 0x3000, end: 0x30ff, type: "bytes" }], executed: (address) => address === 0x3010 || address === 0x3080 }));
+  assert.deepEqual(part.conflicts.map((conflict) => conflict.category), ["code-evidence"], "the code region holds only one of the two executed starts");
   // Without evidence, the analyzer's newer data replaces its own code.
   const plain = importFindings(run, findings("decompiler", 0x2000, 0x20ff, { regions: [{ start: 0x2000, end: 0x207f, type: "code" }, { start: 0x2080, end: 0x20ff, type: "bytes" }] }));
   assert.deepEqual(plain.conflicts, []);
@@ -496,4 +507,30 @@ test("a re-run does not replace the analyzer's own code with data where a run ex
     [0x2000, 0x207f, "code", "decompiler"],
     [0x2080, 0x20ff, "bytes", "decompiler"],
   ]);
+});
+
+test("a data name at an executed start that the knowledge names as code is only counted; where no run executed, it is a conflict", () => {
+  const db = fresh();
+  renameSymbol(db, { origin: "llm" }, { address: 0x2010, name: "next_command", kind: "label" });
+  renameSymbol(db, { origin: "llm" }, { address: 0x2020, name: "debug_dump", kind: "label" });
+  // An earlier run named $2010 l2010, kind label.
+  importFindings(db, findings("dxa", 0x2000, 0x20ff, { authoritative: { symbols: false, regions: true, references: false }, symbols: [{ address: 0x2010, name: "l2010", kind: "label" }] }));
+  const result = importFindings(
+    db,
+    findings("dxa", 0x2000, 0x20ff, {
+      symbols: [
+        { address: 0x2010, name: "d2010", kind: "data" },
+        { address: 0x2020, name: "d2020", kind: "data" },
+      ],
+      executed: (address) => address === 0x2010,
+    }),
+  );
+  assert.deepEqual(result.conflicts.map((conflict) => (conflict.category === "symbol" ? conflict.address : undefined)), [0x2020]);
+  assert.deepEqual(result.names, { added: 1, changed: 0, retired: 1, unchanged: 0, suppressed: 0, onExecutedCode: 1 }, "only d2020 is added; l2010 is retired");
+  assert.deepEqual(analyzerNamesAt(db, 0x2010), [], "the data name on executed code is not recorded");
+  // A data name that an earlier run recorded there, before a run executed it, leaves on a rerun with the same name.
+  importFindings(db, findings("dxa", 0x2000, 0x20ff, { authoritative: { symbols: false, regions: true, references: false }, symbols: [{ address: 0x2010, name: "d2010", kind: "data" }] }));
+  const again = importFindings(db, findings("dxa", 0x2000, 0x20ff, { authoritative: { symbols: false, regions: true, references: false }, symbols: [{ address: 0x2010, name: "d2010", kind: "data" }], executed: (address) => address === 0x2010 }));
+  assert.deepEqual(again.names, { added: 0, changed: 0, retired: 1, unchanged: 0, suppressed: 0, onExecutedCode: 1 });
+  assert.deepEqual(analyzerNamesAt(db, 0x2010), []);
 });

@@ -102,7 +102,7 @@ The script records only structure: code and data regions, analyzer names, and th
 
 - `analyzer`: `dxa` or `decompiler`. `analyzerVersion` gives the version of the analyzer when the analyzer tells it. `space` is in `body` only for a space that is not `c64`.
 - `revision`: the revision of the findings, or `null` when the knowledge did not change.
-- `changes`: for analyzer names (`names`), `regions` and `references`, the counts `added`, `changed`, `retired`, `unchanged` and `suppressed`. `suppressed` counts the findings that the script did not record, because the user or the LLM removed a fact at that place. `references.inData` counts the references that start in a data region of the user, the LLM or an idiom. The analyzer decoded these data bytes as code.
+- `changes`: for analyzer names (`names`), `regions` and `references`, the counts `added`, `changed`, `retired`, `unchanged` and `suppressed`. `suppressed` counts the findings that the script did not record, because the user or the LLM removed a fact at that place. `references.inData` counts the references that start in a data region of the user, the LLM or an idiom. The analyzer decoded these data bytes as code. `regions.onExecutedCode` and `names.onExecutedCode` count the data findings on code that a run executed and that the project knowledge holds as code. The script does not record these findings, and they are not conflicts.
 - `conflicts`: each place where the analyzer and the project knowledge disagree. `problem` tells the disagreement. A conflict of code and data also gives these facts about its range:
   - `access`: only with coverage. `executed` counts the instructions in the range that a run executed. `read` and `written` count the bytes that a run read and wrote.
   - `references`: the references of the project knowledge into the range from outside it, each with `from` and `kind`.
@@ -112,7 +112,7 @@ The script records only structure: code and data regions, analyzer names, and th
   - `overLimit` counts the seeds over the limit of the analyzer. The analyzer did not get them.
   - `refused` lists each seed that the analyzer did not decode, with `address` and `reason`. `byReason` counts the seeds for each reason. See "Refused seeds and coverage gaps".
   - `dataRangesLeftOut` lists each data range that the analyzer did not keep as data, because the seed at `code` is in it.
-- `coverageSeeds`: only with coverage. `entryPoints` and `used` give how many entry points the coverage gave, and how many the analysis used. `romOnlyRanges` and `romOnlyUsed` give the same counts for the data ranges under ROM.
+- `coverageSeeds`: only with coverage. `entryPoints` and `used` give how many entry points the coverage gave, and how many the analysis used. DXA does not get an entry point that directly follows the executed code of another seed, for example the instruction after a JSR. DXA decodes that instruction from the other seed. Thus `used` counts the entry point. `romOnlyRanges` and `romOnlyUsed` give the same counts for the data ranges under ROM.
 - `coverageConflicts`: only with coverage. Each analyzer data region where the coverage shows executed code.
 - `writtenNotExecuted`: only with coverage. Each code region of the analyzer on bytes that the runs wrote and never executed, with `start` and `end`. `from` gives the call and jump instructions outside the region that reach it.
 - `idioms`: the 6502 idioms that the script found by pattern. The counts are `rtsTables`, `jumpTables`, `bitSkips` and `cartridgeHeaders`. `revision`, `changes` and `conflicts` are for the idioms, as above. `leftOut` lists each idiom that the script found but did not record, with `kind` and `reason`: `overlaps-idiom` or `leaves-program`. `candidates` holds what the script did not record. See "The candidates".
@@ -137,6 +137,7 @@ The `hint` gives each of these cases:
 - `conflicts` is not empty. Use `access`, `references` and `reachable` of each conflict. Code that a run executed is code. A range that static flow reaches and that no run executed is usually code on a branch that no run took. A range that no flow reaches and that a run read or wrote is usually data. If these facts do not decide, find the answer in the emulator. Then correct the project knowledge.
 - `coverageConflicts` is not empty. Classify each range as code in the project knowledge, or as `dual-use` when its bytes are also data. For many ranges, write all classifications in one batch of changes.
 - `seeds.refused` has a seed with a reason that is not `outside-program`, or an `--entry` outside the program. See "Refused seeds and coverage gaps".
+- `seeds.overLimit` is not empty. The hint gives the addresses of the seeds that the analyzer did not get. See "Traps".
 - `writtenNotExecuted` is not empty. A wrong entry point leads an analyzer from code into data. Examine the routine that holds the instructions in `from`. Correct the routine or its region in the project knowledge. Then run `analyze` again.
 - `idioms.candidates.macros` has candidates, and the run had no `--apply-macros`. Examine the candidates. To write the correct candidates to the project knowledge, run the analysis again with `--apply-macros`. Give `--skip` with the start of each candidate that is not correct. Then generate the source again.
 - The last analysis of the same program bytes used another analyzer version. Thus a change in `revision` can come from the new analyzer, and not from the program or the project knowledge.
@@ -159,7 +160,7 @@ Each item of `seeds.refused` and `coverageGaps` has a `reason`. `at` gives the i
 | `not-decodable` | No instruction decodes at the address. Correct the entry point or the routine. |
 | `not-reached` | Only in `coverageGaps`: no flow and no seed reached the start. Give it with `--entry`, or record a routine there. |
 
-A start in a `dual-use` region is a known overlap, for example a BIT skip. It is not a gap.
+A start in a `dual-use` region is a known overlap, for example a BIT skip. It is not a gap. `seeds.refused` does not list a seed that the analysis refused because of a known overlap.
 
 #### The candidates
 
@@ -173,7 +174,7 @@ The script does not record the candidates. Examine each candidate and decide.
 
 #### What the analysis replaces
 
-- The analysis never replaces a name or a region of the user or the LLM. Each disagreement shows in `conflicts`. A conflict with `executed` or `knowledge` shows data where a run executed code, or where the user or the LLM named code.
+- The analysis never replaces a name or a region of the user or the LLM. Each disagreement shows in `conflicts`. A conflict with `executed` shows data where a run executed code that the project knowledge does not hold as code. A conflict with `knowledge` shows data where the user or the LLM named code.
 - Put all coverage maps into the project knowledge first. Then run DXA, then the decompiler.
 - An idiom table can be too long or too short. Correct its region in the project knowledge. Your region replaces it, and the table stops at the end of your region. The next analysis removes the references and the entry points of the idiom after that end.
 - The idioms obey the regions of the user and the LLM. An example is a `code` region over the bytes of a BIT skip. Where your region has a different type, the idiom gives no region, no reference and no entry point. A reference that you removed gives no entry point.
@@ -190,7 +191,7 @@ The script does not record the candidates. Examine each candidate and decide.
   2. If the vector bytes are also code at another time, classify them as `dual-use` in the project knowledge.
   3. Remove the false reference in the project knowledge. It does not come back.
   4. Record a `jump` reference from the JMP to each real target in the project knowledge. Record each target as a routine.
-- `coverageSeeds.used` is smaller than `coverageSeeds.entryPoints`, or `seeds.overLimit` is not empty. The analysis did not use all seeds. Give the important entry points with `--entry`, or record them as routines in the project knowledge. These come first.
+- `seeds.overLimit` is not empty, or `coverageSeeds.used` is smaller than `coverageSeeds.entryPoints`. The analyzer did not get all seeds, because they are over its limits. The `hint` gives the addresses of these seeds. A finding or a conflict at these addresses can come from this cut, and not from the program. Do not correct the project knowledge for such a finding. After a DXA run, use the findings of the decompiler at these addresses. The decompiler gets more coverage seeds. A routine in the project knowledge or an `--entry` does not help, because it is also a seed.
 - `romOnlyUsed` is smaller than `romOnlyRanges`. The analysis did not keep all RAM under ROM as data. Classify the RAM under ROM that is not code as data in the project knowledge.
 - `notDecompiled` has a routine. The `reason` tells why the decompiler did not decompile it. Read the lines of that routine in the listing of the project knowledge.
 

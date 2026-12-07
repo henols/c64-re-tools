@@ -39,7 +39,7 @@ Commit the folder `.c64-re-tools/knowledge/` of the project with git.
 | Record the verdict of one comment of a check | `verdict 4711 '$2100' wrong --class callers --why 'JSR at $1f00 calls it too' --text 'Moves the player.'` |
 | Write all knowledge to one file | `export --out .c64-re-tools/local/knowledge.json` |
 | Find what the knowledge holds of the program | `program` |
-| Put a captured program into the knowledge | `image .c64-re-tools/local/capture/image.json` |
+| Put a captured program into the knowledge | `image .c64-re-tools/local/capture/releases/game/image.json` |
 | Put a PRG into the knowledge | `image releases/game.prg` |
 | Add the coverage of runs | `coverage .c64-re-tools/local/runs/rooms/room0.bin` |
 | Add the coverage of a recording | `coverage tests/recordings/walk` |
@@ -63,6 +63,7 @@ Commit the folder `.c64-re-tools/knowledge/` of the project with git.
 | Write a macro | `macro inc16 --params dst --body-file inc16.asm` |
 | Write instructions as one use of a macro | `use '$1005-$100a' inc16 --args ptr` |
 | Do many writes as one revision | `apply .c64-re-tools/local/batch.json` |
+| Check the batch of one agent | `join batch.json` |
 | Show the batches of parallel agents as one list of writes | `join a.json b.json` |
 | Write the batches of parallel agents as one revision | `join a.json b.json --apply` |
 | Read the history of an address or a name | `history '$2100'` |
@@ -121,10 +122,10 @@ Each flag applies only to the commands in the table. On another command, the scr
 | `--seed <n>` | `sample` | A whole number from 0 to 999999 that selects the sample. Without it, the script selects one. |
 | `--placement <line\|side>` | `verdict` | The placement of the comment. Give it when the sample has a line and a side comment at the address. |
 | `--class <class>` | `verdict` | With `wrong`: the class of the error: `callers`, `bits`, `registers`, `bounds`, `units`, `paths`, `tables`, `hardware`, `place` or `scope`. |
-| `--why <text>` | `verdict` | With `wrong`: the evidence, with the addresses and the instructions. With `unsure`: the run that can show the claim. |
+| `--why <text>` | `verdict` | With `wrong`: the evidence, with the addresses and the instructions. With `unsure`: the run that can show the claim. With `correct`: the evidence. It is optional. |
 | `--text <text>` | `verdict` | With `wrong`: the correct comment. |
 | `--name <name>` | `verdict` | With `wrong`: the correct name at the address. |
-| `--max-listed <n>` | `search`, `symbols`, `regions`, `comments`, `references`, `suppressions`, `modules`, `operands`, `patches`, `switches`, `releases`, `macros`, `uses`, `spaces`, `history`, `revisions`, `revision`, `listing`, `join`, `checks` | The most items in each list of the body. The default is 50. The counts are always complete. |
+| `--max-listed <n>` | `search`, `symbols`, `regions`, `comments`, `references`, `suppressions`, `modules`, `operands`, `patches`, `switches`, `releases`, `macros`, `uses`, `spaces`, `history`, `revisions`, `revision`, `listing`, `coverage`, `join`, `checks` | The most items in each list of the body. The default is 50. The counts are always complete. |
 | `--kind <kind>` | `symbols`, `rename` | The symbol kind: `label`, `routine`, `variable`, `data` or `vector`. A read gives all kinds by default. A new symbol without `--kind` is a `label`. A `rename` without `--kind` keeps the kind of the symbol. |
 | `--kind <kind>` | `references` | Only references of this kind: `call`, `jump`, `read`, `write`, `reference` or `pointer`. |
 | `--kind <kind>` | `switch` | Necessary. The switch kind: `protection`, `trainer`, `cheat`, `crack`, `fix` or `change`. |
@@ -235,7 +236,7 @@ When a git merge left conflicts in the knowledge, each read body also has `confl
 ### `releases`
 
 - `body.releases` lists the releases, the base release first. Each item has `label`, `base`, `define`, `file` and `sha256`. `define` is the assembler define that builds the release.
-- `file` is the path of the file of the release, and `sha256` is the SHA-256 of that file. Use them for the facts of a release, for example in a README. Do not calculate a SHA-256 yourself.
+- `file` is the path of the program file of the release, and `sha256` is the SHA-256 of that file. For a release from the `image.json` of a capture, this file is the program file that the capture ran. This file can hold packed bytes, or a disk with more parts. Use them for the facts of a release, for example in a README. Do not calculate a SHA-256 yourself.
 
 ### `macros`
 
@@ -268,6 +269,9 @@ When a git merge left conflicts in the knowledge, each read body also has `confl
 - Example: `$09bc  ad 11 d0  x  draw_room: lda SCROLY  ; refs in 3 out 1 | also FUN_09bc`.
 - A line comment is a line of its own before its line, for example `; Draws the room.`.
 - The ACME line is the instruction with the names of its target. An operand expression of the knowledge replaces the operand. A table of addresses or words shows its values as `!word` lines, with the name of each target. A split table and the other bytes show as `!byte` lines.
+- The names are the names of the generated source. A platform name of a ROM shows only when the program uses that ROM. A line in the I/O area (`$D000-$DFFF`) gets no platform name, because that name is the name of the register and not of the RAM. A target inside a data region shows as `<name>+<offset>` only when a symbol is at the start of the region.
+- The lines show the bytes of the segments. When the knowledge has the entry state of a capture, the lines also show the bytes of the entry state at $0002-$03ff. The analyzers read the same bytes.
+- A range outside these bytes has no lines. Then the `hint` gives the ranges that have bytes.
 - With `--code`, `lines` has only the instructions of the code regions and their line comments.
 - With `--out`, the text file has the lines, one on each line. `body.lines` is the number of lines, and the body has `out`, `bytes` and `sha256` of the text file.
 - Use `listing` in place of your own disassembler. To find the targets of a table, classify the table with its type. Then read its listing. Do not decode the bytes of a table yourself.
@@ -338,7 +342,7 @@ Errors of this group:
 | `addresses`, `addresses-split` | A table of addresses: one table of 16-bit values, or a low-byte table and then a high-byte table. |
 | `rts-addresses`, `rts-addresses-split` | The same, with each value the target minus 1, for a PHA, PHA, RTS dispatch. |
 | `jumps` | A table of `JMP abs` instructions. Each 3-byte entry is an entry point. It is code. |
-| `workspace` | RAM that the program writes at run time. Its bytes in the image do not matter. |
+| `workspace` | RAM that the program writes at run time. The check of the source compares these bytes in each release too. When a release has other bytes here, record them with `patch --from-release`. Or capture that release again, and exclude the bytes that the program does not read. |
 | `unused` | Bytes that nothing executes or reads. |
 | `dual-use` | Code at one time, and data or a vector at another time. No analyzer finding conflicts with it. |
 
@@ -399,7 +403,7 @@ An operand expression tells the generated source how to write the operand of one
 
 ### `release <label>`
 
-- `body.release` gives the release, with its `define`, `file` and `sha256`. `body.bytes` gives the number of bytes of the file.
+- `body.release` gives the release, with its `define`, `file` and `sha256`. `body.bytes` gives the number of bytes of the release.
 - See "Releases" of `<skill>/references/source-knowledge.md`.
 
 ### `unrelease <label>`
@@ -459,6 +463,7 @@ An operand expression tells the generated source how to write the operand of one
 
 - `<map>` is a 64 KiB coverage map of a run, or a recording folder. For a recording folder, the script takes the coverage map of the recording.
 - `body` holds `revision`, `imported`, `replaced`, `known`, `added` and `removed`. `imported` lists the new maps. `replaced` lists the new maps that replace an earlier map of the same path. `known` lists the maps that the space has already. `added` and `removed` count the ranges of accesses that the coverage gets and loses.
+- `body.commentsToCheck` lists the comments at the addresses that the runs now execute or no longer execute. `executed` is `true` when the runs now execute the address. The list is there only when it has comments. Read what each comment tells about the runs. Correct each comment that is no longer true.
 - When `added` or `removed` is not 0, do as `hint` tells.
 - After you record a run again into the same place, put its map into the knowledge again. See "Maps and their paths" of `<skill>/references/coverage.md`.
 
@@ -471,7 +476,8 @@ An operand expression tells the generated source how to write the operand of one
 ### `join <batch>...`
 
 - `join` joins the batches of agents that name the program at the same time. See "Batches of parallel agents" of `<skill>/references/batches.md`.
-- Without `--apply`, `join` writes no knowledge. `body` holds `writes`, `repeated` and `choices`. `writes` lists the joined writes. `choices` lists each place where the batches gave different values, with the value that stays.
+- `join` also takes one batch. Then `writes` shows the writes of that batch, and `join` checks the batch as it checks more batches.
+- Without `--apply`, `join` writes no knowledge. But it does all the checks of `--apply`. When the knowledge refuses a write, `join` gives the same error as with `--apply`. `body` holds `writes`, `repeated` and `choices`. `writes` lists the joined writes. `choices` lists each place where the batches gave different values, with the value that stays.
 - Examine `choices` and `writes`. `nextAction` is the same `join` with `--apply`. Run it when the choices agree with your task.
 - With `--apply`, `join` writes the joined writes as one revision, or nothing when the knowledge refuses one write. Then `body` holds `revision`, `writes`, `replaced`, `repeated` and `choices`, as for `apply`.
 - When one name or one module file is at two addresses, `join` writes nothing and gives the error `conflict`. Correct the batches that the `error` names. Then do `join` again.

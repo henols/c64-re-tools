@@ -4,13 +4,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { COVERAGE, coverageEntries, coverageSeedKinds, executedStarts, romOnlyRanges } from "../../src/c64.ts";
+import { COVERAGE, coverageEntries, coverageSeedKinds, dxaFallThrough, executedStarts, romOnlyRanges } from "../../src/c64.ts";
 import { openForRead, openForWrite, withWrite } from "../../src/knowledge/database.ts";
 import { importFindings } from "../../src/knowledge/import.ts";
 import { regionsOverlapping } from "../../src/knowledge/read.ts";
-import { classifyRegion, renameSymbol } from "../../src/knowledge/write.ts";
+import { addReference, classifyRegion, renameSymbol } from "../../src/knowledge/write.ts";
 import { DXA } from "../../src/native/discover.ts";
-import { codeEntries, coverageConflicts, explainGaps, imageReader, writtenNotExecuted } from "../../skills/c64-static-analysis/scripts/lib/coverage.ts";
+import { codeEntries, coverageConflicts, explainGaps, imageReader, referenceTargets, withoutOverlaps, writtenNotExecuted, type ImageByte } from "../../skills/c64-static-analysis/scripts/lib/coverage.ts";
 import { VECTORED_ROUTINE, vectoredPrg } from "../fixtures/prg/vectored.ts";
 import { importCoverage, importImage, importPrg } from "../fixtures/program.ts";
 import { runScriptSync, scratchDir, skillScript, toolSkip, type ScriptRun } from "../kit.ts";
@@ -57,6 +57,41 @@ test("after an executed JSR the next instruction starts a flow, and a branch tar
   assert.deepEqual(executedStarts(map, byteAt), [0xc000, 0xc003, 0xc007, 0xc100, 0xc200]);
 });
 
+test("DXA gets only the coverage starts that no other seed reaches by fall-through, as the instruction after a JSR", () => {
+  // The Bruce Lee run: 1187 coverage starts, most of them after a JSR, went over the limit of 1024 entry points.
+  const image = new Uint8Array(0x10000);
+  // $c000 JSR $c100 / $c003 JSR $c100 / $c006 RTS; $c100 RTS; $c200 LDA #1 / RTS is reached only through a vector.
+  image.set([0x20, 0x00, 0xc1, 0x20, 0x00, 0xc1, 0x60], 0xc000);
+  image[0xc100] = 0x60;
+  image.set([0xa9, 0x01, 0x60], 0xc200);
+  const map = mapWith([0xc000, 0xc003, 0xc006, 0xc100, 0xc200, 0xc202]);
+  const byteAt = imageReader(image, "flat64k");
+  const starts = coverageEntries(map, byteAt);
+  const reached = dxaFallThrough(starts, map, byteAt, []);
+  assert.deepEqual(starts.filter((start) => !reached.has(start)), [0xc000, 0xc100, 0xc200]);
+  assert.deepEqual([...dxaFallThrough([0xc003], map, byteAt, [])], [0xc006], "a seed is not in the set unless another seed reaches it");
+});
+
+test("the fall-through for DXA stops where DXA does not follow the next instruction", () => {
+  const image = new Uint8Array(0x10000);
+  image[0xc100] = 0x60;
+  // A JSR into a data range: $c300 JSR $c400 / $c303 LDA #1 / RTS.
+  image.set([0x20, 0x00, 0xc4, 0xa9, 0x01, 0x60], 0xc300);
+  // An instruction that no run executed: $c320 JSR $c100 / $c323 NOP / $c324 RTS.
+  image.set([0x20, 0x00, 0xc1, 0xea, 0x60], 0xc320);
+  // An executed instruction in a data range: $c330 JSR $c100 / $c333 LDA #1 / RTS.
+  image.set([0x20, 0x00, 0xc1, 0xa9, 0x01, 0x60], 0xc330);
+  // An operand that holds another executed start: $c340 JSR $c100 / $c343 BIT $ea60, where $c344 RTS also runs / $c346 JSR $c100 / RTS.
+  image.set([0x20, 0x00, 0xc1, 0x2c, 0x60, 0xea, 0x20, 0x00, 0xc1, 0x60], 0xc340);
+  // A branch into a data range: $c380 BEQ $c3f0 / $c382 JSR $c100 / RTS.
+  image.set([0xf0, 0x6e, 0x20, 0x00, 0xc1, 0x60], 0xc380);
+  const map = mapWith([0xc100, 0xc300, 0xc303, 0xc305, 0xc320, 0xc324, 0xc330, 0xc333, 0xc335, 0xc340, 0xc343, 0xc344, 0xc346, 0xc349, 0xc380, 0xc382, 0xc385]);
+  const byteAt = imageReader(image, "flat64k");
+  const starts = coverageEntries(map, byteAt);
+  const reached = dxaFallThrough(starts, map, byteAt, [{ start: 0xc333, end: 0xc334 }, { start: 0xc3f0, end: 0xc40f }]);
+  assert.deepEqual(starts.filter((start) => !reached.has(start)), [0xc100, 0xc300, 0xc303, 0xc320, 0xc324, 0xc330, 0xc333, 0xc340, 0xc344, 0xc346, 0xc380, 0xc385]);
+});
+
 test("code regions and JMP tables are entry points, and analyzer data over executed code is a conflict", () => {
   const db = openForWrite(fresh());
   const image = new Uint8Array(0x10000);
@@ -68,6 +103,61 @@ test("code regions and JMP tables are entry points, and analyzer data over execu
   const conflicts = coverageConflicts(db, mapWith([0x5010, 0x5012, 0x4000]));
   assert.deepEqual(conflicts.map(({ region, executed }) => [region.start, region.end, region.origin, executed]), [[0x5000, 0x50ff, "dxa", 2]], "the user's code region is no conflict");
   db.close();
+});
+
+test("the jump and call targets from code of the other origins are DXA entry points, but not in data, in dual-use bytes or outside the image", () => {
+  const db = openForWrite(fresh());
+  importFindings(db, {
+    analyzer: "decompiler",
+    coverage: [{ start: 0x4000, end: 0x4fff }],
+    authoritative: { symbols: true, regions: true, references: true },
+    symbols: [],
+    regions: [{ start: 0x4000, end: 0x40ff, type: "code" }, { start: 0x4100, end: 0x41ff, type: "bytes" }],
+    references: [
+      { from: 0x4000, to: 0x4050, kind: "jump" },
+      { from: 0x4003, to: 0x4060, kind: "call" },
+      // A read is no flow.
+      { from: 0x4006, to: 0x4070, kind: "read" },
+      // Into a data range, into dual-use bytes, and out of the image.
+      { from: 0x4009, to: 0x4080, kind: "jump" },
+      { from: 0x400c, to: 0x4091, kind: "jump" },
+      { from: 0x400f, to: 0x9000, kind: "call" },
+      // From bytes that the knowledge holds as data.
+      { from: 0x4100, to: 0x40a0, kind: "jump" },
+    ],
+  });
+  // DXA's own reference: a DXA run does not seed itself with it.
+  importFindings(db, { analyzer: "dxa", coverage: [{ start: 0x5000, end: 0x50ff }], authoritative: { symbols: false, regions: true, references: false }, symbols: [], regions: [{ start: 0x5000, end: 0x50ff, type: "code" }], references: [{ from: 0x5000, to: 0x50c0, kind: "jump" }] });
+  classifyRegion(db, { origin: "llm" }, { start: 0x4090, end: 0x4092, type: "dual-use" });
+  addReference(db, { origin: "llm" }, { from: 0x4012, to: 0x40b0, kind: "jump" });
+  // A reference of the LLM from bytes that the LLM then classified as data.
+  addReference(db, { origin: "llm" }, { from: 0x4015, to: 0x40d0, kind: "call" });
+  classifyRegion(db, { origin: "llm" }, { start: 0x4015, end: 0x4017, type: "bytes" });
+  const image: ImageByte = (address) => (address >= 0x4000 && address <= 0x50ff ? 0xea : undefined);
+  const ranges = { data: [{ start: 0x4080, end: 0x408f }], dualUse: [] };
+  assert.deepEqual(referenceTargets(db, "dxa", image, ranges), [0x4050, 0x4060, 0x40b0]);
+  assert.deepEqual(referenceTargets(db, "decompiler", image, ranges), [0x40b0, 0x50c0], "the decompiler's own references are left out of its run");
+  // A BIT-skip operand that the idioms of this run found is dual-use before the knowledge has it.
+  assert.deepEqual(referenceTargets(db, "dxa", image, { ...ranges, dualUse: [{ start: 0x4060, end: 0x4061 }] }), [0x4050, 0x40b0]);
+  db.close();
+});
+
+test("a refused seed of an instruction that starts in a dual-use region inside another one is a known overlap, not a refused seed", () => {
+  // A BIT skip: $2cec BIT $00a9 holds $2ced LDA #$00. The knowledge has $2ced-$2cee as dual-use.
+  const dualUse = [{ start: 0x2ced, end: 0x2cee }];
+  const refused = withoutOverlaps(
+    [
+      { address: 0x2ced, reason: "inside-instruction", at: 0x2cec },
+      { address: 0x2cec, reason: "into-instruction", at: 0x2ced },
+      { address: 0x3001, reason: "inside-instruction", at: 0x3000 },
+      { address: 0x2cee, reason: "not-decodable" },
+    ],
+    dualUse,
+  );
+  assert.deepEqual(refused, [
+    { address: 0x3001, reason: "inside-instruction", at: 0x3000 },
+    { address: 0x2cee, reason: "not-decodable" },
+  ]);
 });
 
 test("analyzer code on bytes that a run wrote and never executed is listed with the instructions that reach it", () => {
@@ -164,6 +254,28 @@ test("with coverage, DXA finds the code that only a vector reaches", { skip: dxa
   assert.deepEqual(seeded.coverageSeeds, { entryPoints: 2, used: 2, romOnlyRanges: 0, romOnlyUsed: 0 }, JSON.stringify(seeded));
   assert.equal(codeAt(VECTORED_ROUTINE), "code");
   assert.deepEqual(seeded.coverageConflicts, []);
+});
+
+test("with the jump targets of the decompiler, DXA keeps the code that only a branch reaches when that route runs into a BIT operand", { skip: dxaSkip, timeout: 120_000 }, () => {
+  // $1000 LDA $60 / BMI $1009 / DEC $60 / BEQ $1012 / RTS; $1009 BEQ $100c / RTS
+  // $100c DEC $66 / BMI $1016 / RTS: only the BEQ at $1009 reaches it. $1011 NOP is not used.
+  // $1012 LDA $29 / BNE $1016; $1016 LDA $65 / BNE $1020 / INC $64 / BCS $1023 / NOP / NOP
+  // $1020 LDA #$07 / $1022 BIT $00a9, whose operand $1023 is LDA #$00 / STA $64 / RTS
+  const code = [0xa5, 0x60, 0x30, 0x05, 0xc6, 0x60, 0xf0, 0x0a, 0x60, 0xf0, 0x01, 0x60, 0xc6, 0x66, 0x30, 0x06, 0x60, 0xea, 0xa5, 0x29];
+  const root = fresh();
+  importPrg(root, Uint8Array.from([0x00, 0x10, ...code, 0xd0, 0x00, 0xa5, 0x65, 0xd0, 0x06, 0xe6, 0x64, 0xb0, 0x05, 0xea, 0xea, 0xa9, 0x07, 0x2c, 0xa9, 0x00, 0x85, 0x64, 0x60]));
+  const dxaTypeAt = (address: number) => {
+    const db = openForRead(root);
+    const region = regionsOverlapping(db, address, address).find((row) => row.origin === "dxa");
+    db?.close();
+    return region?.type;
+  };
+  bodyOf(analyzeIn(root, "--analyzer", "dxa", "--entry", "$1000"));
+  assert.equal(dxaTypeAt(0x100c), "bytes", "from the entry alone, DXA drops the route that runs into the BIT operand");
+  bodyOf(analyzeIn(root, "--entry", "$1000"));
+  const again = bodyOf(analyzeIn(root, "--analyzer", "dxa", "--entry", "$1000")) as { conflicts: unknown[] };
+  assert.equal(dxaTypeAt(0x100c), "code");
+  assert.deepEqual(again.conflicts, []);
 });
 
 test("with coverage, a branch target after an RTS is no decompiler function, and no executed start is missing", { timeout: 120_000 }, () => {
