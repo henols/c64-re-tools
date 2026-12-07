@@ -9,7 +9,7 @@ import { Refusal } from "../errors.ts";
 import { prepare } from "./database.ts";
 import type { OperandSelect } from "./expression.ts";
 import type { HistoryEntry } from "./history.ts";
-import { DEFAULT_SPACE, spaceOrder, type CommentPlacement, type Origin, type RegionType, type Space, type StartScreenMode, type SuppressionEntity, type SwitchKind, type SymbolKind } from "./schema.ts";
+import { DEFAULT_SPACE, spaceOrder, type ArtifactType, type Authenticity, type ClaimAsserts, type ClaimClass, type ComparisonOutcome, type CommentPlacement, type Origin, type RegionType, type Space, type StartScreenMode, type SuppressionEntity, type SwitchKind, type SymbolKind } from "./schema.ts";
 import { compareText, NO_REVISION, sqlName, TABLES, tableSpec } from "./text.ts";
 
 export interface SymbolRow {
@@ -113,6 +113,51 @@ export interface SwitchRow {
   default: 0 | 1;
   releases: string[];
   comment?: string;
+  origin: Extract<Origin, "user" | "llm">;
+  revision: string;
+}
+
+/** A source artifact: a file of the project with its SHA-256, what it is, and how far its commercial authenticity is established. */
+export interface ArtifactRow {
+  space: Space;
+  name: string;
+  file: string;
+  sha256: string;
+  type: ArtifactType;
+  authenticity: Authenticity;
+  stage?: string;
+  lineage?: string;
+  gaps?: string;
+  comment?: string;
+  origin: Extract<Origin, "user" | "llm">;
+  revision: string;
+}
+
+/** The result of one comparison of artifacts: the ranges that it covered, and the evidence file that recorded it. */
+export interface ComparisonRow {
+  space: Space;
+  name: string;
+  operation: string;
+  inputs: string[];
+  ranges: string[];
+  outcome: ComparisonOutcome;
+  file?: string;
+  sha256?: string;
+  comment?: string;
+  origin: Extract<Origin, "user" | "llm">;
+  revision: string;
+}
+
+/** A claim, what supports it and how far it reaches. */
+export interface ClaimRow {
+  space: Space;
+  name: string;
+  statement: string;
+  scope: string;
+  classification: ClaimClass;
+  asserts: ClaimAsserts;
+  support: string[];
+  limitations?: string;
   origin: Extract<Origin, "user" | "llm">;
   revision: string;
 }
@@ -294,6 +339,51 @@ function toSwitch(row: Raw): SwitchRow {
   return value;
 }
 
+const optional = (row: Raw, ...keys: string[]) => Object.fromEntries(keys.filter((key) => row[key] !== null && row[key] !== undefined).map((key) => [key, row[key]]));
+
+function toArtifact(row: Raw): ArtifactRow {
+  return {
+    space: row.space as Space,
+    name: row.name as string,
+    file: row.file as string,
+    sha256: row.sha256 as string,
+    type: row.type as ArtifactType,
+    authenticity: row.authenticity as Authenticity,
+    ...optional(row, "stage", "lineage", "gaps", "comment"),
+    origin: row.origin as ArtifactRow["origin"],
+    revision: row.valid_from_revision as string,
+  };
+}
+
+function toComparison(row: Raw): ComparisonRow {
+  return {
+    space: row.space as Space,
+    name: row.name as string,
+    operation: row.operation as string,
+    inputs: items(row.inputs as string),
+    ranges: items(row.ranges as string),
+    outcome: row.outcome as ComparisonOutcome,
+    ...optional(row, "file", "sha256", "comment"),
+    origin: row.origin as ComparisonRow["origin"],
+    revision: row.valid_from_revision as string,
+  };
+}
+
+function toClaim(row: Raw): ClaimRow {
+  return {
+    space: row.space as Space,
+    name: row.name as string,
+    statement: row.statement as string,
+    scope: row.scope as string,
+    classification: row.classification as ClaimClass,
+    asserts: row.asserts as ClaimAsserts,
+    support: items(row.support as string),
+    ...optional(row, "limitations"),
+    origin: row.origin as ClaimRow["origin"],
+    revision: row.valid_from_revision as string,
+  };
+}
+
 function toRelease(row: Raw): ReleaseRow {
   const release: ReleaseRow = {
     space: row.space as Space,
@@ -373,6 +463,9 @@ export const FACTS = {
   switches: fact("switches", "switch", toSwitch),
   releases: fact("releases", "release", toRelease),
   start_screens: fact("start_screens", "start-screen", toStartScreen),
+  artifacts: fact("artifacts", "artifact", toArtifact),
+  comparisons: fact("comparisons", "comparison", toComparison),
+  claims: fact("claims", "claim", toClaim),
   macros: fact("macros", "macro", toMacro),
   macro_uses: fact("macro_uses", "macro-use", toMacroUse),
 };
@@ -606,6 +699,36 @@ export function listSwitches(db: DatabaseSync | undefined, origins?: OriginFilte
     .all(space)
     .map((row) => toSwitch(row as Raw))
     .filter(kept(origins));
+}
+
+export function artifactNamed(db: DatabaseSync | undefined, name: string, space: Space = DEFAULT_SPACE): ArtifactRow | undefined {
+  const row = prepare(db, `SELECT ${FACTS.artifacts.columns} FROM current_artifacts WHERE space = ? AND name = ?`)?.get(space, name) as Raw | undefined;
+  return row === undefined ? undefined : toArtifact(row);
+}
+
+export function listArtifacts(db: DatabaseSync | undefined, space: Space = DEFAULT_SPACE): ArtifactRow[] {
+  if (db === undefined) return [];
+  return prepare(db, `SELECT ${FACTS.artifacts.columns} FROM current_artifacts WHERE space = ? ORDER BY name`).all(space).map((row) => toArtifact(row as Raw));
+}
+
+export function comparisonNamed(db: DatabaseSync | undefined, name: string, space: Space = DEFAULT_SPACE): ComparisonRow | undefined {
+  const row = prepare(db, `SELECT ${FACTS.comparisons.columns} FROM current_comparisons WHERE space = ? AND name = ?`)?.get(space, name) as Raw | undefined;
+  return row === undefined ? undefined : toComparison(row);
+}
+
+export function listComparisons(db: DatabaseSync | undefined, space: Space = DEFAULT_SPACE): ComparisonRow[] {
+  if (db === undefined) return [];
+  return prepare(db, `SELECT ${FACTS.comparisons.columns} FROM current_comparisons WHERE space = ? ORDER BY name`).all(space).map((row) => toComparison(row as Raw));
+}
+
+export function claimNamed(db: DatabaseSync | undefined, name: string, space: Space = DEFAULT_SPACE): ClaimRow | undefined {
+  const row = prepare(db, `SELECT ${FACTS.claims.columns} FROM current_claims WHERE space = ? AND name = ?`)?.get(space, name) as Raw | undefined;
+  return row === undefined ? undefined : toClaim(row);
+}
+
+export function listClaims(db: DatabaseSync | undefined, space: Space = DEFAULT_SPACE): ClaimRow[] {
+  if (db === undefined) return [];
+  return prepare(db, `SELECT ${FACTS.claims.columns} FROM current_claims WHERE space = ? ORDER BY name`).all(space).map((row) => toClaim(row as Raw));
 }
 
 export function releaseLabeled(db: DatabaseSync | undefined, label: string, space: Space = DEFAULT_SPACE): ReleaseRow | undefined {

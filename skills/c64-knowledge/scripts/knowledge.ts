@@ -19,6 +19,8 @@ import { historyAt, historyNamed, historyOfMacro, historyOfSwitch, revision, rev
 import { joinBatches, type Batch, type JoinChoice, type JoinClash } from "#src/knowledge/join.ts";
 import { knowledgeNames } from "#src/knowledge/names.ts";
 import { addCoverage, coverageAccess, coverageRangeCounts, entryMemory, isProgram, memoryRows, operandImages as programImages, programCoverage, programImage, releaseCode, requireProgram, setImage, type ImageRequest, type ProgramImage } from "#src/knowledge/program.ts";
+import { auditClaims } from "#src/knowledge/audit.ts";
+import { ARTIFACT_TYPES, AUTHENTICITY, CLAIM_ASSERTS, CLAIM_CLASSES, COMPARISON_OUTCOMES, type ArtifactType, type Authenticity, type ClaimAsserts, type ClaimClass, type ComparisonOutcome } from "#src/knowledge/schema.ts";
 import { coloursOfCapture, startScreenOfCapture, startScreenOfStage } from "#src/knowledge/start-screen.ts";
 import {
   at,
@@ -37,6 +39,9 @@ import {
   listPatches,
   listReferences,
   listRegions,
+  listArtifacts,
+  listClaims,
+  listComparisons,
   listReleases,
   listSpaces,
   listSwitches,
@@ -56,6 +61,9 @@ import {
   type ReferenceRow,
   type ReferenceDirection,
   type RegionRow,
+  type ArtifactRow,
+  type ClaimRow,
+  type ComparisonRow,
   type ReleaseRow,
   type StartScreenRow,
   type SuppressionRow,
@@ -75,6 +83,9 @@ import {
   removeOperand,
   removePatch,
   removeReference,
+  removeArtifact,
+  removeClaim,
+  removeComparison,
   removeRelease,
   removeStartScreen,
   removeSwitch,
@@ -88,6 +99,9 @@ import {
   setModule,
   setOperand,
   setPatch,
+  setArtifact,
+  setClaim,
+  setComparison,
   setRelease,
   setSwitch,
   unclassifyRegion,
@@ -171,6 +185,7 @@ const release = (row: ReleaseRow) => ({
   origin: row.origin,
   revision: row.revision,
 });
+const provenance = ({ space, ...row }: ArtifactRow | ComparisonRow | ClaimRow) => ({ ...spaceOf({ space }), ...row });
 const startScreen = (row: StartScreenRow) => ({
   mode: row.mode,
   screen: formatC64Address(row.screen),
@@ -243,6 +258,10 @@ function historyRow(entry: HistoryEntry) {
       return release(entry.row);
     case "start-screen":
       return startScreen(entry.row);
+    case "artifact":
+    case "comparison":
+    case "claim":
+      return provenance(entry.row);
     case "macro":
       return macro(entry.row);
     case "macro-use":
@@ -1061,6 +1080,112 @@ const WRITE_COMMANDS: CommandSpec[] = [
     },
   ),
   removeCommand({ name: "unrelease", summary: "Removes a release that no switch names.", subjects: [{ name: "<label>", help: "the release label" }] }, (call) => ({ space: call.space, label: call.subject(0) }), removeRelease),
+  writeCommand(
+    {
+      name: "artifact",
+      summary: "Records a source artifact: a file of the project with its SHA-256, its type, how it was captured and how far its authenticity is established. Authenticity is unknown unless you say it. Reverse engineering never needs it.",
+      subjects: [{ name: "<name>", help: "the artifact name, for example BRUCELEE_CRACK_A" }],
+      options: {
+        file: { kind: "path", value: "<file>", help: "the project file of the artifact. The SHA-256 of the file is recorded", required: true },
+        type: { kind: "choice", value: "<type>", choices: ARTIFACT_TYPES, help: `one of ${ARTIFACT_TYPES.join(", ")}`, required: true },
+        authenticity: { kind: "choice", value: "<state>", choices: AUTHENTICITY, help: `one of ${AUTHENTICITY.join(", ")}. The default is unknown` },
+        stage: { kind: "text", value: "<text>", help: "the stage of the capture, for example after the loader" },
+        lineage: { kind: "text", value: "<text>", help: "the known or possible lineage of the artifact" },
+        gaps: { kind: "text", value: "<text>", help: "what is not known about the artifact" },
+        comment: { kind: "text", value: "<text>", help: "any other note" },
+      },
+    },
+    (call, context) => {
+      const file = knowledgePath(call.string("file")!, "--file");
+      const optional = (name: string) => call.string(name);
+      const request = {
+        space: call.space,
+        name: call.subject(0),
+        file,
+        sha256: sha256(readProjectFile(file).bytes),
+        type: call.string("type") as ArtifactType,
+        ...(optional("authenticity") === undefined ? {} : { authenticity: optional("authenticity") as Authenticity }),
+        ...(optional("stage") === undefined ? {} : { stage: optional("stage")! }),
+        ...(optional("lineage") === undefined ? {} : { lineage: optional("lineage")! }),
+        ...(optional("gaps") === undefined ? {} : { gaps: optional("gaps")! }),
+        ...(optional("comment") === undefined ? {} : { comment: optional("comment")! }),
+      };
+      return (db) => shown(setArtifact(db, context, request), "artifact", provenance);
+    },
+  ),
+  removeCommand({ name: "unartifact", summary: "Removes an artifact that no comparison or claim names.", subjects: [{ name: "<name>", help: "the artifact name" }] }, (call) => ({ space: call.space, name: call.subject(0) }), removeArtifact),
+  writeCommand(
+    {
+      name: "comparison",
+      summary: "Records the result of a comparison of artifacts: its operation, its input artifacts, the exact ranges that it compared and its outcome (PASS, FAIL or INCONCLUSIVE).",
+      subjects: [{ name: "<name>", help: "the comparison name" }],
+      options: {
+        operation: { kind: "text", value: "<text>", help: "what was done, for example compare-prg", required: true },
+        inputs: { kind: "text", value: "<names>", help: "the artifacts that were compared, as a comma list", required: true },
+        ranges: { kind: "text", value: "<ranges>", help: "the ranges that were compared, as a comma list, for example $0800-$0fff", required: true },
+        outcome: { kind: "choice", value: "<outcome>", choices: COMPARISON_OUTCOMES, help: `one of ${COMPARISON_OUTCOMES.join(", ")}`, required: true },
+        file: { kind: "path", value: "<file>", help: "the project file that recorded the comparison. Its SHA-256 is recorded" },
+        comment: { kind: "text", value: "<text>", help: "any note" },
+      },
+    },
+    (call, context) => {
+      const given = call.string("file");
+      const file = given === undefined ? undefined : knowledgePath(given, "--file");
+      const commentText = call.string("comment");
+      const request = {
+        space: call.space,
+        name: call.subject(0),
+        operation: call.string("operation")!,
+        inputs: commaList(call.string("inputs")!),
+        ranges: commaList(call.string("ranges")!),
+        outcome: call.string("outcome") as ComparisonOutcome,
+        ...(file === undefined ? {} : { file, sha256: sha256(readProjectFile(file).bytes) }),
+        ...(commentText === undefined ? {} : { comment: commentText }),
+      };
+      return (db) => shown(setComparison(db, context, request), "comparison", provenance);
+    },
+  ),
+  removeCommand({ name: "uncomparison", summary: "Removes a comparison that no claim names.", subjects: [{ name: "<name>", help: "the comparison name" }] }, (call) => ({ space: call.space, name: call.subject(0) }), removeComparison),
+  writeCommand(
+    {
+      name: "claim",
+      summary: "Records a claim with its scope, its strength (observed, derived, inferred or unknown) and the artifacts and comparisons that support it. Use --asserts for a claim of authentication or byte identity: the audit then needs authenticated artifacts or a passing comparison.",
+      subjects: [{ name: "<name>", help: "the claim name" }],
+      options: {
+        statement: { kind: "text", value: "<text>", help: "what the claim says", required: true },
+        scope: { kind: "text", value: "<text>", help: "what the claim covers, for example $0800-$0fff of BRUCELEE_CRACK_A", required: true },
+        class: { kind: "choice", value: "<class>", choices: CLAIM_CLASSES, help: `one of ${CLAIM_CLASSES.join(", ")}`, required: true },
+        asserts: { kind: "choice", value: "<kind>", choices: CLAIM_ASSERTS, help: `one of ${CLAIM_ASSERTS.join(", ")}. The default is none` },
+        support: { kind: "text", value: "<names>", help: "the artifacts and comparisons that support the claim, as a comma list" },
+        limitations: { kind: "text", value: "<text>", help: "what the claim does not show" },
+      },
+    },
+    (call, context) => {
+      const asserts = call.string("asserts");
+      const support = call.string("support");
+      const limitations = call.string("limitations");
+      const request = {
+        space: call.space,
+        name: call.subject(0),
+        statement: call.string("statement")!,
+        scope: call.string("scope")!,
+        classification: call.string("class") as ClaimClass,
+        ...(asserts === undefined ? {} : { asserts: asserts as ClaimAsserts }),
+        ...(support === undefined ? {} : { support: commaList(support) }),
+        ...(limitations === undefined ? {} : { limitations }),
+      };
+      return (db) => shown(setClaim(db, context, request), "claim", provenance);
+    },
+  ),
+  removeCommand({ name: "unclaim", summary: "Removes a claim.", subjects: [{ name: "<name>", help: "the claim name" }] }, (call) => ({ space: call.space, name: call.subject(0) }), removeClaim),
+  readCommand({ name: "artifacts", summary: "The recorded source artifacts.", options: LIST }, (db, call) => ({ artifacts: list(call, listArtifacts(db, call.space), provenance, MORE) })),
+  readCommand({ name: "comparisons", summary: "The recorded comparisons.", options: LIST }, (db, call) => ({ comparisons: list(call, listComparisons(db, call.space), provenance, MORE) })),
+  readCommand({ name: "claims", summary: "The recorded claims.", options: LIST }, (db, call) => ({ claims: list(call, listClaims(db, call.space), provenance, MORE) })),
+  readCommand({ name: "audit", summary: "Checks the claims against the artifacts and comparisons: names, SHA-256 values, files, outcomes, compared ranges and assertions of authentication or byte identity. It does not decide whether a historical conclusion is true. A finding makes the command fail." }, (db, call) => {
+    const findings = auditClaims(db, projectRoot(), call.space);
+    if (findings.length > 0) throw new Refusal("invalid-input", findings.map((finding) => `${finding.code}: ${finding.entity} ${finding.name}: ${finding.message}`).join("\n"));
+    return { audit: "ok" };
+  }),
   writeCommand(
     {
       name: "start-screen",

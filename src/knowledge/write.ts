@@ -46,13 +46,21 @@ import {
   type PatchRow,
   type ReferenceRow,
   type RegionRow,
+  type ArtifactRow,
+  type ClaimRow,
+  type ComparisonRow,
+  artifactNamed,
+  claimNamed,
+  comparisonNamed,
+  listClaims,
+  listComparisons,
   type ReleaseRow,
   type SuppressionRow,
   type StartScreenRow,
   type SwitchRow,
   type SymbolRow,
 } from "./read.ts";
-import { CODE_REGION_TYPES, COMMENT_PLACEMENTS, EVIDENCE_KINDS, MAX_ELEMENT, MEMORY_ROW, MODULE_FILE, DEFAULT_SPACE, spaceOf, inSpace, spaceOption, GENERATED_FILES, GENERATED_FOLDERS, isGeneratedFile, isSemantic, MACRO_NAME, MACRO_PARAM, OFF_KINDS, RELEASE_DEFINE, RELEASE_LABEL, LEFTOVERS_SWITCH, START_SCREEN_MODES, START_SCREEN_SWITCH, SWITCH_KINDS, SWITCH_NAME, NO_ELEMENT_TYPES, POINTER_KIND, REGION_TYPES, SYMBOL_KINDS, type CommentPlacement, type EvidenceKind, type Origin, type RegionType, type Space, type StartScreenMode, type SwitchKind, type SymbolKind } from "./schema.ts";
+import { ARTIFACT_TYPES, AUTHENTICITY, CLAIM_ASSERTS, CLAIM_CLASSES, COMPARISON_OUTCOMES, type ArtifactType, type Authenticity, type ClaimAsserts, type ClaimClass, type ComparisonOutcome, CODE_REGION_TYPES, COMMENT_PLACEMENTS, EVIDENCE_KINDS, MAX_ELEMENT, MEMORY_ROW, MODULE_FILE, DEFAULT_SPACE, spaceOf, inSpace, spaceOption, GENERATED_FILES, GENERATED_FOLDERS, isGeneratedFile, isSemantic, MACRO_NAME, MACRO_PARAM, OFF_KINDS, RELEASE_DEFINE, RELEASE_LABEL, LEFTOVERS_SWITCH, START_SCREEN_MODES, START_SCREEN_SWITCH, SWITCH_KINDS, SWITCH_NAME, NO_ELEMENT_TYPES, POINTER_KIND, REGION_TYPES, SYMBOL_KINDS, type CommentPlacement, type EvidenceKind, type Origin, type RegionType, type Space, type StartScreenMode, type SwitchKind, type SymbolKind } from "./schema.ts";
 import { newRevisionId, rowId, sqlName, TABLES, tableSpec } from "./text.ts";
 
 type Raw = Record<string, unknown>;
@@ -324,7 +332,7 @@ export class Change {
 /** A conflict in words: its rule, its space and the addresses of its rows. */
 function describe(conflict: Conflict): string {
   const place = (entry: ConflictRow) => {
-    if (entry.entity === "macro" || entry.entity === "switch") return entry.row.name;
+    if (entry.entity === "macro" || entry.entity === "switch" || entry.entity === "artifact" || entry.entity === "comparison" || entry.entity === "claim") return entry.row.name;
     if (entry.entity === "release") return entry.row.label;
     if (entry.entity === "start-screen") return formatC64Address(entry.row.screen);
     const row = entry.row as { address?: number; start?: number; end?: number; from?: number };
@@ -1472,6 +1480,198 @@ export const removeRelease = single({ operation: "remove-release", check: checkS
 export const setStartScreen = single({ operation: "set-start-screen", check: checkStartScreen, step: startScreenStep });
 
 export const removeStartScreen = single({ operation: "remove-start-screen", check: checkSpace, step: unstartScreenStep });
+
+// Source artifacts, the comparisons between them, and the claims that they support. A name is the id that the other rows use.
+
+const PROVENANCE_NAME = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
+const SHA256 = /^[0-9a-f]{64}$/;
+const COMPARED_RANGE = /^\$([0-9a-f]{4})-\$([0-9a-f]{4})$/;
+const MAX_PROVENANCE_TEXT = 2000;
+
+type ArtifactRequest = InSpace & { name: string; file: string; sha256: string; type: ArtifactType; authenticity?: Authenticity; stage?: string; lineage?: string; gaps?: string; comment?: string };
+type ComparisonRequest = InSpace & { name: string; operation: string; inputs: string[]; ranges: string[]; outcome: ComparisonOutcome; file?: string; sha256?: string; comment?: string };
+type ClaimRequest = InSpace & { name: string; statement: string; scope: string; classification: ClaimClass; asserts?: ClaimAsserts; support?: string[]; limitations?: string };
+
+function checkProvenanceName(name: string, what: string): void {
+  if (typeof name !== "string" || !PROVENANCE_NAME.test(name)) throw new Refusal("invalid-input", "The name of " + what + " is a letter, then up to 63 letters, digits, dots, hyphens or underscores.");
+}
+
+function checkHash(sha256: string | undefined, what: string): void {
+  if (sha256 !== undefined && (typeof sha256 !== "string" || !SHA256.test(sha256))) throw new Refusal("invalid-input", "The SHA-256 of " + what + " is 64 lowercase hex digits.");
+}
+
+/** The names of a list are plain: a comma ends a name in the text of the list. */
+function checkNames(names: string[], what: string): void {
+  if (!Array.isArray(names)) throw new Refusal("invalid-input", what + " is a list of names.");
+  for (const name of names) checkProvenanceName(name, "an item of " + what);
+}
+
+function checkArtifact(request: ArtifactRequest): void {
+  checkSpace(request);
+  checkProvenanceName(request.name, "an artifact");
+  if (typeof request.file !== "string" || request.file.length === 0) throw new Refusal("invalid-input", "The file of an artifact is a project path.");
+  checkHash(request.sha256, "an artifact file");
+  checkOneOf(ARTIFACT_TYPES, request.type, "type");
+  if (request.authenticity !== undefined) checkOneOf(AUTHENTICITY, request.authenticity, "authenticity");
+  for (const [value, what] of [[request.stage, "The capture stage"], [request.lineage, "The lineage"], [request.gaps, "The gaps"], [request.comment, "An artifact comment"]] as const) {
+    if (value !== undefined && (typeof value !== "string" || value.trim().length === 0 || value.length > MAX_PROVENANCE_TEXT)) throw new Refusal("invalid-input", what + " has 1 to " + MAX_PROVENANCE_TEXT + " characters.");
+  }
+}
+
+function checkComparison(request: ComparisonRequest): void {
+  checkSpace(request);
+  checkProvenanceName(request.name, "a comparison");
+  if (typeof request.operation !== "string" || request.operation.trim().length === 0 || request.operation.length > MAX_PROVENANCE_TEXT || request.operation.includes(",")) {
+    throw new Refusal("invalid-input", "The operation of a comparison is a short text without commas, for example compare-prg.");
+  }
+  checkNames(request.inputs, "the inputs of a comparison");
+  if (request.inputs.length === 0) throw new Refusal("invalid-input", "A comparison has at least one input artifact.");
+  if (!Array.isArray(request.ranges) || request.ranges.length === 0) throw new Refusal("invalid-input", "A comparison names the ranges that it compared, for example $0800-$0fff.");
+  for (const range of request.ranges) {
+    const match = typeof range === "string" ? COMPARED_RANGE.exec(range) : null;
+    if (match === null || parseInt(match[1]!, 16) > parseInt(match[2]!, 16)) throw new Refusal("invalid-input", "The compared range " + String(range) + " is not like $0800-$0fff, with the start not after the end.");
+  }
+  checkOneOf(COMPARISON_OUTCOMES, request.outcome, "outcome");
+  if (request.file !== undefined && (typeof request.file !== "string" || request.file.length === 0)) throw new Refusal("invalid-input", "The file of a comparison is a project path.");
+  if ((request.file === undefined) !== (request.sha256 === undefined)) throw new Refusal("invalid-input", "Give the file of a comparison with its SHA-256, or neither.");
+  checkHash(request.sha256, "a comparison file");
+  checkCommentText(request.comment, "A comparison comment");
+}
+
+function checkClaim(request: ClaimRequest): void {
+  checkSpace(request);
+  checkProvenanceName(request.name, "a claim");
+  for (const [value, what] of [[request.statement, "The statement of a claim"], [request.scope, "The scope of a claim"]] as const) {
+    if (typeof value !== "string" || value.trim().length === 0 || value.length > MAX_PROVENANCE_TEXT) throw new Refusal("invalid-input", what + " has 1 to " + MAX_PROVENANCE_TEXT + " characters.");
+  }
+  checkOneOf(CLAIM_CLASSES, request.classification, "classification");
+  if (request.asserts !== undefined) checkOneOf(CLAIM_ASSERTS, request.asserts, "asserts");
+  checkNames(request.support ?? [], "the support of a claim");
+  if (request.limitations !== undefined && (typeof request.limitations !== "string" || request.limitations.trim().length === 0 || request.limitations.length > MAX_PROVENANCE_TEXT)) {
+    throw new Refusal("invalid-input", "The limitations of a claim have 1 to " + MAX_PROVENANCE_TEXT + " characters.");
+  }
+}
+
+/**
+ * Writes one row of a named fact table the way a release is: a row with the
+ * same content is no change, and a change closes the old row and inserts the
+ * new one. The LLM never replaces the decision of the user with the same content.
+ */
+function namedStep<R extends { origin: Origin }>(change: Change, table: string, space: Space, name: string, existing: R | undefined, wanted: Omit<R, "origin" | "revision">, origin: Origin, read: () => R): Step<R, R> {
+  const row = { ...wanted, space, name };
+  if (existing !== undefined && JSON.stringify(rowValues(table, existing)) === JSON.stringify(rowValues(table, { ...row, origin: existing.origin })) && !confirms(existing.origin, origin)) return { current: existing };
+  if (existing !== undefined) change.close(table, "space = ? AND name = ?", space, name);
+  change.insertColumns(table, { ...row, origin });
+  const current = read();
+  return existing !== undefined && existing.origin !== origin ? { current, previous: existing } : { current };
+}
+
+function artifactStep(db: DatabaseSync, change: Change, request: ArtifactRequest, { origin }: StepContext): Step<ArtifactRow, ArtifactRow> {
+  const space = spaceOf(request);
+  const existing = artifactNamed(db, request.name, space);
+  // An artifact that is recorded again keeps what the request does not name. A new file or hash is another artifact: its authenticity starts again as unknown.
+  const same = existing?.sha256 === request.sha256;
+  const keep = <K extends "stage" | "lineage" | "gaps" | "comment">(key: K): { [P in K]?: string } => {
+    const value = request[key] ?? (same ? existing?.[key] : undefined);
+    return value === undefined ? {} : ({ [key]: value.trim() } as { [P in K]?: string });
+  };
+  const wanted = {
+    file: request.file,
+    sha256: request.sha256,
+    type: request.type,
+    authenticity: request.authenticity ?? (same ? existing!.authenticity : "unknown"),
+    ...keep("stage"),
+    ...keep("lineage"),
+    ...keep("gaps"),
+    ...keep("comment"),
+  } as Omit<ArtifactRow, "space" | "name" | "origin" | "revision">;
+  return namedStep(change, "artifacts", space, request.name, existing, wanted as Omit<ArtifactRow, "origin" | "revision">, origin, () => artifactNamed(db, request.name, space)!);
+}
+
+function unartifactStep(db: DatabaseSync, change: Change, request: InSpace & { name: string }): Step<null> {
+  const space = spaceOf(request);
+  if (artifactNamed(db, request.name, space) === undefined) throw new Refusal("not-found", "There is no artifact " + request.name + inSpace(space) + ".");
+  const users = [...listComparisons(db, space).filter((row) => row.inputs.includes(request.name)), ...listClaims(db, space).filter((row) => row.support.includes(request.name))].map((row) => row.name);
+  if (users.length > 0) throw new Refusal("conflict", "The artifact " + request.name + " is named by " + users.join(", ") + ". Remove them first.");
+  change.close("artifacts", "space = ? AND name = ?", space, request.name);
+  return { current: null };
+}
+
+function comparisonStep(db: DatabaseSync, change: Change, request: ComparisonRequest, { origin }: StepContext): Step<ComparisonRow, ComparisonRow> {
+  const space = spaceOf(request);
+  for (const input of request.inputs) {
+    if (artifactNamed(db, input, space) === undefined) throw new Refusal("not-found", "There is no artifact " + input + inSpace(space) + ". Record the artifact first (artifact).");
+  }
+  const existing = comparisonNamed(db, request.name, space);
+  const wanted = {
+    operation: request.operation.trim(),
+    inputs: request.inputs,
+    ranges: request.ranges,
+    outcome: request.outcome,
+    ...(request.file === undefined ? {} : { file: request.file, sha256: request.sha256 }),
+    ...(request.comment === undefined ? {} : { comment: request.comment.trim() }),
+  } as Omit<ComparisonRow, "space" | "name" | "origin" | "revision">;
+  return namedStep(change, "comparisons", space, request.name, existing, wanted as Omit<ComparisonRow, "origin" | "revision">, origin, () => comparisonNamed(db, request.name, space)!);
+}
+
+function uncomparisonStep(db: DatabaseSync, change: Change, request: InSpace & { name: string }): Step<null> {
+  const space = spaceOf(request);
+  if (comparisonNamed(db, request.name, space) === undefined) throw new Refusal("not-found", "There is no comparison " + request.name + inSpace(space) + ".");
+  const users = listClaims(db, space).filter((row) => row.support.includes(request.name)).map((row) => row.name);
+  if (users.length > 0) throw new Refusal("conflict", "The comparison " + request.name + " supports " + users.join(", ") + ". Remove the claims first.");
+  change.close("comparisons", "space = ? AND name = ?", space, request.name);
+  return { current: null };
+}
+
+function claimStep(db: DatabaseSync, change: Change, request: ClaimRequest, { origin }: StepContext): Step<ClaimRow, ClaimRow> {
+  const space = spaceOf(request);
+  const support = request.support ?? [];
+  for (const id of support) {
+    if (artifactNamed(db, id, space) === undefined && comparisonNamed(db, id, space) === undefined) throw new Refusal("not-found", "There is no artifact or comparison " + id + inSpace(space) + ". The support of a claim is recorded evidence.");
+  }
+  const asserts = request.asserts ?? "none";
+  // The strength of a claim rises only when a write names it. A claim of the strength observed or derived needs support.
+  if ((request.classification === "observed" || request.classification === "derived") && support.length === 0) {
+    throw new Refusal("invalid-input", "A claim that is " + request.classification + " names the artifacts or comparisons that support it.");
+  }
+  const existing = claimNamed(db, request.name, space);
+  const wanted = {
+    statement: request.statement.trim(),
+    scope: request.scope.trim(),
+    classification: request.classification,
+    asserts,
+    support,
+    ...(request.limitations === undefined ? {} : { limitations: request.limitations.trim() }),
+  } as Omit<ClaimRow, "space" | "name" | "origin" | "revision">;
+  return namedStep(change, "claims", space, request.name, existing, wanted as Omit<ClaimRow, "origin" | "revision">, origin, () => claimNamed(db, request.name, space)!);
+}
+
+function unclaimStep(db: DatabaseSync, change: Change, request: InSpace & { name: string }): Step<null> {
+  const space = spaceOf(request);
+  if (claimNamed(db, request.name, space) === undefined) throw new Refusal("not-found", "There is no claim " + request.name + inSpace(space) + ".");
+  change.close("claims", "space = ? AND name = ?", space, request.name);
+  return { current: null };
+}
+
+const checkNamed = (what: string) => (request: InSpace & { name: string }) => {
+  checkSpace(request);
+  checkProvenanceName(request.name, what);
+};
+
+/** Writes a source artifact: its file and SHA-256, its type, and how far its authenticity is established (unknown when not said). */
+export const setArtifact = single({ operation: "set-artifact", check: checkArtifact, step: artifactStep });
+
+export const removeArtifact = single({ operation: "remove-artifact", check: checkNamed("an artifact"), step: unartifactStep });
+
+/** Writes a comparison of artifacts: the ranges that it compared, its operation and its outcome. */
+export const setComparison = single({ operation: "set-comparison", check: checkComparison, step: comparisonStep });
+
+export const removeComparison = single({ operation: "remove-comparison", check: checkNamed("a comparison"), step: uncomparisonStep });
+
+/** Writes a claim with its scope, its strength and the recorded artifacts and comparisons that support it. */
+export const setClaim = single({ operation: "set-claim", check: checkClaim, step: claimStep });
+
+export const removeClaim = single({ operation: "remove-claim", check: checkNamed("a claim"), step: unclaimStep });
 
 /** Writes a macro of the generated source. */
 export const setMacro = single(OPS.macro);

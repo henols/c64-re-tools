@@ -15,6 +15,9 @@ import {
   type OperandRow,
   type PatchRow,
   type ReferenceRow,
+  type ArtifactRow,
+  type ClaimRow,
+  type ComparisonRow,
   type ReleaseRow,
   type StartScreenRow,
   type SwitchRow,
@@ -89,6 +92,9 @@ export type HistoryEntry =
   | { entity: "switch"; row: SwitchRow; from: string; to?: string }
   | { entity: "release"; row: ReleaseRow; from: string; to?: string }
   | { entity: "start-screen"; row: StartScreenRow; from: string; to?: string }
+  | { entity: "artifact"; row: ArtifactRow; from: string; to?: string }
+  | { entity: "comparison"; row: ComparisonRow; from: string; to?: string }
+  | { entity: "claim"; row: ClaimRow; from: string; to?: string }
   | { entity: "macro"; row: MacroRow; from: string; to?: string }
   | { entity: "macro-use"; row: MacroUseRow; from: string; to?: string };
 
