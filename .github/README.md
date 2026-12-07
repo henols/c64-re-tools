@@ -82,8 +82,9 @@ token is not encrypted on the network: use a trusted private network.
 a request for 30 minutes is closed. `container/Dockerfile` builds a headless
 service image with VICE r45971 or later.
 
-The MCP server refuses a host with VICE older than r45971 (the host reports its
-VICE build). Set `C64RT_ALLOW_OLD_VICE=1` where the MCP server runs to use it anyway.
+The MCP server refuses a host whose VICE reports an SVN revision older than r45971
+(the host reports its VICE build). A release build that shows no revision is
+accepted, also when it has the flaw. Set `C64RT_ALLOW_OLD_VICE=1` where the MCP server runs to use it anyway.
 
 ### Dev container
 

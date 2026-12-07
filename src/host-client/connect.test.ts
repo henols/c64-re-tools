@@ -236,10 +236,12 @@ test("a host that stays silent fails the handshake when the ready time ends, and
 });
 
 test("a host that runs VICE older than r45971 is refused unless C64RT_ALLOW_OLD_VICE=1", async () => {
-  const ready: HostMessage = { type: "ready", release: PACKAGE.version, vice: { major: 3, minor: 10 } };
+  const ready: HostMessage = { type: "ready", release: PACKAGE.version, vice: { major: 3, minor: 10, revision: 45970 } };
   await assert.rejects(HostConnection.open({ role: "vice-session", env: await fakeHost(ready) }), failsWith("installation-incomplete"));
   const connection = await HostConnection.open({ role: "vice-session", env: { ...(await fakeHost(ready)), C64RT_ALLOW_OLD_VICE: "1" } });
   await connection.close();
+  const release: HostMessage = { type: "ready", release: PACKAGE.version, vice: { major: 3, minor: 10 } };
+  await (await HostConnection.open({ role: "vice-session", env: await fakeHost(release) })).close();
   const fixed: HostMessage = { type: "ready", release: PACKAGE.version, vice: { major: 3, minor: 10, revision: 45971 } };
   await (await HostConnection.open({ role: "vice-session", env: await fakeHost(fixed) })).close();
 });

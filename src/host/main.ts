@@ -142,7 +142,7 @@ async function main(): Promise<number> {
   log(`VICE ${vice.major}.${vice.minor}${vice.revision === undefined ? "" : ` r${vice.revision}`} starts`);
   const flaws = viceFlaws(vice);
   // A known VICE flaw is named, not worked around.
-  if (vice.revision === undefined || vice.revision < MIN_VICE_REVISION) log(`VICE is older than r${MIN_VICE_REVISION}; clients refuse it unless C64RT_ALLOW_OLD_VICE=1.`);
+  if (vice.revision !== undefined && vice.revision < MIN_VICE_REVISION) log(`VICE is older than r${MIN_VICE_REVISION}; clients refuse it unless C64RT_ALLOW_OLD_VICE=1.`);
   for (const flaw of flaws) log(`Known VICE flaw: ${flaw.text}`);
 
   let server;

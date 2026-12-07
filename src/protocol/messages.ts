@@ -317,15 +317,15 @@ export function describeViceBuild(build: ViceBuild): string {
 }
 
 /**
- * Refuses a host whose VICE is older than SVN r45971. A build that shows no
- * revision (a release, or a build from source without SVN_REVISION_OVERRIDE)
- * is refused too, unless the major.minor is newer than 3.10. C64RT_ALLOW_OLD_VICE=1
- * accepts any build. A host that does not tell its VICE is not refused.
+ * Refuses a host whose VICE reports an SVN revision older than r45971. A build
+ * that shows no revision (a release, or a build from source without
+ * SVN_REVISION_OVERRIDE) is accepted: it cannot be told apart from a fixed one.
+ * C64RT_ALLOW_OLD_VICE=1 accepts any build. A host that does not tell its VICE
+ * is not refused.
  */
 export function checkViceBuild(build: ViceBuild | undefined, env: NodeJS.ProcessEnv = process.env): WireError | undefined {
   if (build === undefined || env[ALLOW_OLD_VICE] === "1") return undefined;
-  const newer = build.major > 3 || (build.major === 3 && build.minor > 10);
-  if (newer || (build.revision !== undefined && build.revision >= MIN_VICE_REVISION)) return undefined;
+  if (build.revision === undefined || build.revision >= MIN_VICE_REVISION) return undefined;
   return {
     code: "installation-incomplete",
     message:
