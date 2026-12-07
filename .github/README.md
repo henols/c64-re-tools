@@ -68,6 +68,23 @@ Start the Host Runtime, and leave it running:
 npx -y --package=@henols/c64-re-tools@latest c64-re-tools-host
 ```
 
+The Host Runtime listens on 127.0.0.1 only. To reach it from a dev container on
+Linux, or from another machine, give it an address and a token. It refuses to
+start on another address without a token:
+
+```
+C64RT_HOST_TOKEN=<token> npx -y --package=@henols/c64-re-tools@latest c64-re-tools-host --host 0.0.0.0
+```
+
+Set the same `C64RT_HOST_TOKEN` and `C64RT_HOST` where the MCP server runs. The
+token is not encrypted on the network: use a trusted private network.
+`--max-sessions <n>` (default 4) limits the VICE sessions, and a session without
+a request for 30 minutes is closed. `container/Dockerfile` builds a headless
+service image with VICE r45971 or later.
+
+The MCP server refuses a host with VICE older than r45971 (the host reports its
+VICE build). Set `C64RT_ALLOW_OLD_VICE=1` where the MCP server runs to use it anyway.
+
 ### Dev container
 
 You need Docker or Podman. Copy the example into your project:
@@ -125,6 +142,8 @@ Set the host variables where the Host Runtime starts, and the others in
 | Variable | Meaning |
 | --- | --- |
 | `C64RT_VICE`, `C64RT_C1541`, `C64RT_PETCAT` | Full path of the VICE tool, when it is not on `PATH` (host). |
+| `C64RT_HOST_TOKEN` | Access token. Set it on the Host Runtime (or use `--token-file`) and where the MCP server runs. |
+| `C64RT_ALLOW_OLD_VICE` | `1` lets the MCP server use a host with VICE older than SVN r45971. |
 | `C64RT_HOST` | `host:port` of the Host Runtime, when it is not on 127.0.0.1, `host.docker.internal` or `host.containers.internal` at port 6464. |
 | `C64RT_VIDEO` | `pal` (default) or `ntsc`. |
 | `C64RT_TRACE` | A directory for the trace of the MCP server and the skill scripts. See [Trace](#trace). |

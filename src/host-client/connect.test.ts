@@ -234,3 +234,32 @@ test("a host that stays silent fails the handshake when the ready time ends, and
   t.mock.timers.tick(1);
   await assert.rejects(opening, failsWith("machine-unavailable"));
 });
+
+test("a host that runs VICE older than r45971 is refused unless C64RT_ALLOW_OLD_VICE=1", async () => {
+  const ready: HostMessage = { type: "ready", release: PACKAGE.version, vice: { major: 3, minor: 10 } };
+  await assert.rejects(HostConnection.open({ role: "vice-session", env: await fakeHost(ready) }), failsWith("installation-incomplete"));
+  const connection = await HostConnection.open({ role: "vice-session", env: { ...(await fakeHost(ready)), C64RT_ALLOW_OLD_VICE: "1" } });
+  await connection.close();
+  const fixed: HostMessage = { type: "ready", release: PACKAGE.version, vice: { major: 3, minor: 10, revision: 45971 } };
+  await (await HostConnection.open({ role: "vice-session", env: await fakeHost(fixed) })).close();
+});
+
+test("the client sends C64RT_HOST_TOKEN in the hello", async () => {
+  let hello: unknown;
+  const server = createServer((socket: Socket) => {
+    const decoder = new FrameDecoder();
+    socket.on("data", (chunk) => {
+      const [first] = decoder.push(chunk);
+      if (first === undefined) return;
+      hello = first;
+      socket.write(encodeFrame({ type: "ready", release: PACKAGE.version }));
+    });
+    socket.on("error", () => {});
+  });
+  servers.push(server);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const env = { C64RT_HOST: `127.0.0.1:${(server.address() as { port: number }).port}`, C64RT_HOST_TOKEN: "s3cret" };
+  await (await HostConnection.open({ role: "vice-session", env })).close();
+  assert.equal((hello as { token?: string }).token, "s3cret");
+});
