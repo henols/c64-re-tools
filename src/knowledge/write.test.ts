@@ -49,6 +49,7 @@ import {
   type OperandImage,
   type WriteContext,
 } from "./write.ts";
+import { tableSpec } from "./text.ts";
 import { nth } from "./revisions.testkit.ts";
 
 const roots: string[] = [];
@@ -920,6 +921,42 @@ test("artifacts, comparisons and claims are written, refused when wrong, kept wh
   removeArtifact(db, llm, { name: "CRACK_A" });
   assert.equal(artifactNamed(db, "CRACK_A"), undefined);
   assert.deepEqual(listClaims(db, "c64"), []);
+});
+
+test("every column of artifacts, comparisons and claims round-trips through the namedStep write", () => {
+  const db = fresh();
+  const sha = "c".repeat(64);
+  const other = "d".repeat(64);
+  const columnsOf = (table: string) => (db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map((column) => column.name).filter((name) => !["id", "valid_from_revision", "valid_to_revision"].includes(name));
+  for (const table of ["artifacts", "comparisons", "claims"]) {
+    assert.deepEqual(tableSpec(table).fields.map((item) => item.column).sort(), columnsOf(table).sort(), "the spec of " + table + " lists every column");
+  }
+
+  const strip = <R extends object>(row: R): Omit<R, "revision"> => {
+    const { revision: _revision, ...rest } = row as R & { revision: string };
+    return rest;
+  };
+  const artifactRow = { space: "c64", name: "ART", file: "art.prg", sha256: sha, type: "cracked-release", authenticity: "authenticated", stage: "stage-1", lineage: "from ORIG", gaps: "none known", comment: "a note", origin: "llm" } as const;
+  setArtifact(db, llm, { name: "ORIG", file: "orig.prg", sha256: other, type: "prg" });
+  const artifact = setArtifact(db, llm, { name: "ART", file: "art.prg", sha256: sha, type: "cracked-release", authenticity: "authenticated", stage: "stage-1", lineage: "from ORIG", gaps: "none known", comment: "a note" });
+  assert.deepEqual(strip(artifact.current), artifactRow);
+  assert.deepEqual(strip(artifactNamed(db, "ART")!), artifactRow);
+
+  const comparisonRow = { space: "c64", name: "CMP", operation: "compare", inputs: ["ORIG", "ART"], ranges: ["$0800-$0fff", "$1000-$10ff"], outcome: "PASS", file: "cmp.txt", sha256: other, comment: "diff", origin: "llm" } as const;
+  const comparison = setComparison(db, llm, { name: "CMP", operation: "compare", inputs: ["ORIG", "ART"], ranges: ["$0800-$0fff", "$1000-$10ff"], outcome: "PASS", file: "cmp.txt", sha256: other, comment: "diff" });
+  assert.deepEqual(strip(comparison.current), { ...comparisonRow, inputs: [...comparisonRow.inputs], ranges: [...comparisonRow.ranges] });
+  assert.deepEqual(strip(comparisonNamed(db, "CMP")!), { ...comparisonRow, inputs: [...comparisonRow.inputs], ranges: [...comparisonRow.ranges] });
+
+  const claimRow = { space: "c64", name: "CLM", statement: "s", scope: "all", classification: "derived", asserts: "byte-identity", support: ["CMP", "ART"], limitations: "one range", origin: "llm" } as const;
+  const claim = setClaim(db, llm, { name: "CLM", statement: "s", scope: "all", classification: "derived", asserts: "byte-identity", support: ["CMP", "ART"], limitations: "one range" });
+  assert.deepEqual(strip(claim.current), { ...claimRow, support: [...claimRow.support] });
+  assert.deepEqual(strip(claimNamed(db, "CLM")!), { ...claimRow, support: [...claimRow.support] });
+
+  assert.equal(setArtifact(db, llm, { name: "ART", file: "art.prg", sha256: sha, type: "cracked-release", authenticity: "authenticated", stage: "stage-1", lineage: "from ORIG", gaps: "none known", comment: "a note" }).revision, null);
+  const changed = setArtifact(db, llm, { name: "ART", file: "art.prg", sha256: sha, type: "cracked-release", gaps: "changed" });
+  assert.notEqual(changed.revision, null);
+  assert.equal(changed.current.gaps, "changed");
+  assert.equal(artifactNamed(db, "ART")!.gaps, "changed");
 });
 
 test("a revert restores artifacts and claims with the class that was written, and a release write changes no claim", () => {
