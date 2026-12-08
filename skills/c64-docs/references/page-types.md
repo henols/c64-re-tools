@@ -8,10 +8,10 @@ One entry page for the program: `README.md` in the project folder. A large subsy
 
 The most interesting parts for a reader are the development of the program and its copy protection. Put them first, and explain them in depth. The entry page of the program has these parts, in this order:
 
-1. **One paragraph.** What the program is, the authors and the year, and the reference files that the documentation is for. Tell if somebody examined an authenticated original. Under it, write the evidence line of the section "Evidence" of `<skill>/references/style.md`.
+1. **One paragraph.** What the program is, the authors and the year, and the reference files that the documentation is for. Tell which releases somebody examined and if somebody examined an authenticated original. Put these limits before any statement about history. Under it, write the evidence line of the section "Evidence" of `<skill>/references/style.md`.
 2. **The development.** How the authors made the program, as the code and the leftovers tell it. Bytes in a later copy can come from a crack or a release. Do not tell where they came from without evidence. Explain each trace in depth: what the bytes are, how you identified them, and what they tell about the work of the authors. Use as many paragraphs as the traces need. Link the development page (section 6) for the full details.
 3. **The copy protection.** How the protection of the reference files works, in depth. Tell what the loader left in memory, and explain each check and where the program hides it. Tell what happens when a check fails, and how the rebuild turns it off. Link the copy protection page (section 7) for the full details.
-4. **Findings.** The bugs and the facts that a reader does not expect. Write a bulleted list, not a table. Each item has a title in bold, the facts and the evidence. It also has a link to the page with the details. Then tell what the finding means in practice. Examples are what a player sees, what a test or a fix can use, and what a preservation project must know. Mark an idea that no run showed as **Conclusion**.
+4. **Findings.** The bugs and the facts that a reader does not expect. Write a bulleted list, not a table. Each item has a title in bold, the facts and the evidence. It also has a link to the page with the details. Then tell what the finding means in practice. Examples are what a player sees, what a test or a fix can use, and what a preservation project must know. Mark an idea that no run showed as **Conclusion**, and a statement about history as **Inference**.
 5. **How the program works.** A short walk through the program, from the start to the main loop. Tell what the program does at each stage and why. Use one mermaid diagram of the layers and one of the flow of the player. Under the diagrams, a numbered list tells how the layers work together. Link only the entry of each layer, for example the cold start, the main loop and the interrupt. Use about 5 to 8 links in the full section.
 6. **The pages.** A table with one row for each page: the link and one sentence about its content. The sentences have no links to the code.
 7. **The releases.** A small table gives each examined release: the label, the file, the SHA-256 of the file and where it came from. Then one line for each crack tells the group, what the crack adds around the program, and the bytes of the program that it changed. When a crack left a trace in the program that is interesting, give it a short paragraph. Tell what the trace is, how you identified it, and what it means in practice. Link the code of the trace one time. A group that left no such trace gets only its line. Do not describe the intro, the mover or the relocator of a crack. They are not part of the program.
@@ -96,16 +96,16 @@ flowchart TB
 
 ## 2. The workspace index
 
-A workspace with several projects has one `README.md` at its root. It lists each program of the workspace. It has a title, one sentence and a table with one row for each program. Each row has a link to the entry page of the program and one sentence about the program.
+A workspace with several projects has one `README.md` at its root. It lists each program of the workspace. It has a title, one sentence and a table with one row for each program. Each row has a link to the entry page of the program, the examined releases with the state of the authenticated original (copied from its entry page), and one sentence about the program. The sentence must not tell more than the examined releases show.
 
 ```markdown
 # C64 games
 
-Reverse-engineered C64 games. Each game has its own folder with its reference files, the rebuilt source and the documentation. A reference file can be a commercial release, a crack or a snapshot.
+Reverse-engineered C64 games. Each game has its own folder with its reference files, the rebuilt source and the documentation. A reference file can be a commercial release, a crack or a snapshot. The scope column tells which release each program was examined from. A program is not an authenticated original until its entry page says so.
 
-| Game | |
-|---|---|
-| [Bruce Lee](bruce_lee/README.md) | Datasoft 1984. How the program works, from the cold start to the last room. |
+| Game | Examined | |
+|---|---|---|
+| [Bruce Lee](bruce_lee/README.md) | 3 cracked releases; authenticated original not verified | Datasoft 1984. How the program works, from the cold start to the last room. |
 ```
 
 ## 2b. The group entry page
@@ -234,7 +234,7 @@ One page, `docs/development.md`, that tells how the authors made the program, as
 4. **Old versions in the image.** Old copies of code, tables, graphics or music. Tell what changed between the old copy and the version that runs.
 5. **The original names.** Fragments of a symbol table or source text that give the names of the authors. Tell which names of the knowledge come from them.
 6. **Unused and unfinished parts.** Code that nothing calls, texts and graphics that nothing shows, debug code and test code. Tell what each part did, or was to do.
-7. **What the development tells.** A short conclusion, marked **Conclusion**, for example a possible order in which the authors made the parts. Give the other possible interpretations.
+7. **What the development tells.** A short statement about history, marked **Inference**, for example a possible order in which the authors made the parts. Give the other possible interpretations.
 
 For each fact, give the evidence. A leftover in another space of the knowledge has no line in the source. Write its name without its address. Then give its space and its address, for example "`old_demo_input_stream` in bank3 at `$F300`".
 
