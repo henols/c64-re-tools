@@ -9,6 +9,7 @@ import { oldNodeRefusal, PACKAGE } from "../package.ts";
 import { localToolContext } from "../native/local.ts";
 import { isRefusal } from "../errors.ts";
 import { formatDoctor, runDoctor } from "./doctor.ts";
+import { formatSmoke, runSmoke } from "./smoke.ts";
 import { startTrace } from "../trace.ts";
 import { runApSdk } from "./ap-sdk.ts";
 import { installedItems, parseTargets, removeDroppedItems, tidyAfterUninstall, type Scope, undoWindsurfProjectMcp, windsurfBefore, withoutWindsurfMcp } from "./cleanup.ts";
@@ -20,6 +21,7 @@ Usage:
   c64-re-tools update    [--target <harnesses>] [--global]   install this version over an earlier one
   c64-re-tools uninstall [--target <harnesses>] [--global]   remove them
   c64-re-tools doctor                                         check the link to the Host Runtime
+  c64-re-tools smoke [--expect-refused]                       run a VICE session end to end on the Host Runtime
   c64-re-tools --help
 
 Harnesses: claude, codex, pi, opencode, gemini, copilot, cursor, windsurf
@@ -36,6 +38,9 @@ It runs VICE and the tools that come with it (c1541, petcat). The skill
 scripts run ACME, DXA, Exomizer and c64run in the dev container.
 
 doctor reads C64RT_HOST (host:port) and C64RT_HOST_TOKEN like the MCP server.
+smoke does the same. It starts a session, loads a PRG, reads its bytes from memory,
+takes a screenshot and stops the session; it exits 1 at the first step that fails.
+With --expect-refused it sends no token and exits 0 only if the host refuses it.
 It checks the connection, the token, the protocol and the VICE of the Host
 Runtime without a VICE session. It exits 0 when every step is ok, else 1.`;
 
@@ -54,7 +59,7 @@ async function main(argv: string[]): Promise<number> {
     args: argv,
     strict: true,
     allowPositionals: true,
-    options: { target: { type: "string", short: "t" }, global: { type: "boolean", short: "g" }, help: { type: "boolean", short: "h" } },
+    options: { target: { type: "string", short: "t" }, global: { type: "boolean", short: "g" }, help: { type: "boolean", short: "h" }, "expect-refused": { type: "boolean" } },
   });
   const [command, ...rest] = positionals;
   if (values.help || command === undefined) {
@@ -96,6 +101,11 @@ async function main(argv: string[]): Promise<number> {
       const lines = await runDoctor();
       console.log(formatDoctor(lines));
       return lines.every((line) => line.ok) ? 0 : 1;
+    }
+    case "smoke": {
+      const steps = await runSmoke({ expectRefused: values["expect-refused"] === true });
+      console.log(formatSmoke(steps));
+      return steps.every((step) => step.ok) ? 0 : 1;
     }
     default:
       console.error(`Unknown command ${command}.\n\n${HELP}`);
