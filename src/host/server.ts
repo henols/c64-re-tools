@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { createServer, type Server, type Socket } from "node:net";
 
 import { encodeFrame, FrameTooLarge, MessageReader } from "../protocol/framing.ts";
@@ -52,6 +53,12 @@ export interface HostServerOptions {
   token?: string;
   /** The VICE of the host, sent in ready so that a client can check it without a session. */
   vice?: { version: string; revision?: number };
+  /** The most sessions that run at once; a client that asks for one more is refused. Not set or 0: no limit. */
+  maxSessions?: number;
+  /** A session whose client sends no request for this long is stopped. Not set or 0: no limit. */
+  idleTimeoutMs?: number;
+  /** A session is stopped when it has run for this long. Not set or 0: no limit. */
+  sessionMaxMs?: number;
   /** The package version that the host compares with the client's and gives in ready; PACKAGE.version when not given. */
   release?: string;
 }
@@ -72,6 +79,11 @@ function toWireError(error: unknown, fallback: WireError): WireError {
   return isRefusal(error) ? { code: error.code, message: error.message } : fallback;
 }
 
+/** The sessions that run now, over all connections of one host. */
+interface SessionCount {
+  active: number;
+}
+
 /** Numbers the connections of this process, for the trace. */
 let connectionCount = 0;
 
@@ -85,6 +97,13 @@ class Connection {
   #shuttingDown = false;
   readonly #toolAbort = new AbortController();
   #isTool = false;
+  #sessionId: string | undefined;
+  #sessionStarted = 0;
+  #stopReason = "client closed";
+  #idleTimer: NodeJS.Timeout | undefined;
+  #wallTimer: NodeJS.Timeout | undefined;
+  readonly #count: SessionCount;
+  readonly #remote: string;
   readonly #reader = new MessageReader();
 
   readonly #socket: Socket;
@@ -97,14 +116,16 @@ class Connection {
   #refusedTimer: NodeJS.Timeout | undefined;
   #resolveClosed!: () => void;
 
-  constructor(socket: Socket, options: HostServerOptions, log: (line: string) => void) {
+  constructor(socket: Socket, options: HostServerOptions, log: (line: string) => void, count: SessionCount) {
     this.#socket = socket;
+    this.#count = count;
     this.#options = options;
     this.#release = options.release ?? PACKAGE.version;
     // Every line names its connection, so the console shows which client starts and stops what.
     this.#log = (line) => log(`connection ${this.#id}: ${line}`);
     this.closed = new Promise((resolve) => (this.#resolveClosed = resolve));
     const remote = `${socket.remoteAddress}:${socket.remotePort}`;
+    this.#remote = remote;
     this.#log(`opened from ${remote}`);
     trace().event("connection.open", { connection: this.#id, remote, local: socket.localAddress });
     this.#handshakeTimer = setTimeout(
@@ -134,7 +155,10 @@ class Connection {
     if (this.#state !== "open") return;
     clearTimeout(this.#heartbeatTimer);
     const timeout = this.#options.heartbeatTimeoutMs ?? HEARTBEAT_TIMEOUT_MS;
-    this.#heartbeatTimer = setTimeout(() => this.#abort(`no message or ping for ${timeout} ms; the client is gone`), timeout);
+    this.#heartbeatTimer = setTimeout(() => {
+      this.#stopReason = "client lost";
+      this.#abort(`no message or ping for ${timeout} ms; the client is gone`);
+    }, timeout);
   }
 
   #send(message: HostMessage, attachments: readonly Uint8Array[] = []): void {
@@ -215,8 +239,24 @@ class Connection {
         this.#restartHeartbeat();
         return;
       }
+      const max = this.#options.maxSessions ?? 0;
+      if (max > 0 && this.#count.active >= max) {
+        this.#log(`refusing a session: ${max} of ${max} sessions run`);
+        trace().event("connection.refused", { connection: this.#id, role: message.role, code: "limit-exceeded", max });
+        this.#send({
+          type: "error",
+          error: { code: "limit-exceeded", message: `The service runs the most sessions that it allows (${max}). Try again later.` },
+        });
+        this.#endRefused();
+        this.#state = "closed";
+        return;
+      }
+      this.#count.active++;
+      this.#sessionId = randomBytes(4).toString("hex");
+      this.#sessionStarted = performance.now();
       this.#state = "starting";
-      this.#log(`starts a VICE session (${message.videoStandard ?? "pal"})`);
+      this.#log(`session ${this.#sessionId} started (${message.videoStandard ?? "pal"}) from ${this.#remote}`);
+      this.#startWallTimer();
       this.#contain(this.#startSession(message.videoStandard ?? "pal"));
       return;
     }
@@ -226,7 +266,28 @@ class Connection {
       this.#send({ type: "pong" });
       return;
     }
+    this.#restartIdleTimer();
     this.#contain(this.#answer(message, attachments));
+  }
+
+  /** The session stops with its connection when its client sends no request for the idle time. */
+  #restartIdleTimer(): void {
+    const idle = this.#options.idleTimeoutMs ?? 0;
+    if (idle <= 0 || this.#state !== "open") return;
+    clearTimeout(this.#idleTimer);
+    this.#idleTimer = setTimeout(() => {
+      this.#stopReason = "idle timeout";
+      this.#abort(`no request for ${Math.round(idle / 1000)} s; stopping the session`);
+    }, idle);
+  }
+
+  #startWallTimer(): void {
+    const limit = this.#options.sessionMaxMs ?? 0;
+    if (limit <= 0) return;
+    this.#wallTimer = setTimeout(() => {
+      this.#stopReason = "time limit";
+      this.#abort(`the session ran for ${Math.round(limit / 1000)} s, its limit; stopping it`);
+    }, limit);
   }
 
   #ready(): HostMessage {
@@ -246,6 +307,7 @@ class Connection {
     this.#log(`VICE session ready after ${Math.round(performance.now() - started)} ms`);
     trace().event("connection.ready", { connection: this.#id, role: "vice-session", videoStandard, ms: elapsedMs(started) });
     this.#restartHeartbeat();
+    this.#restartIdleTimer();
   }
 
   /** The new session, or undefined after the failure is sent to the client. Never rejects, also when the factory throws at once. */
@@ -316,6 +378,8 @@ class Connection {
     clearTimeout(this.#handshakeTimer);
     clearTimeout(this.#heartbeatTimer);
     clearTimeout(this.#refusedTimer);
+    clearTimeout(this.#idleTimer);
+    clearTimeout(this.#wallTimer);
     // Tool work for a client that is gone stops: its children and workspaces go too.
     this.#toolAbort.abort();
     const session = this.#session ?? (await this.#starting);
@@ -325,6 +389,10 @@ class Connection {
       await session?.close();
     } catch (error) {
       this.#log(`session close failed: ${describeError(error)}`);
+    }
+    if (this.#sessionId !== undefined) {
+      this.#count.active--;
+      this.#log(`session ${this.#sessionId} stopped after ${Math.round((performance.now() - this.#sessionStarted) / 1000)} s: ${this.#stopReason}`);
     }
     this.#log("closed");
     this.#resolveClosed();
@@ -380,10 +448,12 @@ export async function startHostServer(options: HostServerOptions): Promise<HostS
   const log = options.log ?? (() => {});
   const host = options.host ?? "127.0.0.1";
   const connections = new Set<Connection>();
+  const count: SessionCount = { active: 0 };
+  let stopping = false;
   const servers: Server[] = [];
   const listen = (address: string, port: number) => {
     const server: Server = createServer((socket) => {
-      const connection = new Connection(socket, options, log);
+      const connection = new Connection(socket, options, log, count);
       connections.add(connection);
       void connection.closed.then(() => connections.delete(connection));
     });
