@@ -8,6 +8,7 @@ import { DEFAULT_HOST_PORT, HOST_PROTOCOL_VERSION } from "../protocol/messages.t
 import { ProcessSupervisor } from "../native/processes.ts";
 import { startTrace, trace } from "../trace.ts";
 import { acceptsConnections } from "./health.ts";
+import { describeLimits, readLimits, type HostLimits } from "./limits.ts";
 import { versionLine } from "./version.ts";
 import { ListenError, parsePort, startHostServer, stopSignal } from "./server.ts";
 import { viceFlaws, type ViceVersion } from "../native/discover.ts";
@@ -52,6 +53,17 @@ Environment:
                            token, or the host refuses it. Change the token by
                            restarting the host with a new value. When not set,
                            the host accepts every client.
+  C64RT_ROM_DIR            A directory with ROM files that replace the ROMs of
+                           VICE: kernal, basic, chargen, dos1540, dos1541,
+                           dos1541ii, dos1570, dos1571, dos1581, dos2000,
+                           dos4000, doscmdhd (any case). The host does not
+                           start if VICE cannot load one of them.
+  C64RT_MAX_SESSIONS       The most sessions that run at once (default 4). A
+                           client that asks for one more is refused. 0: no limit.
+  C64RT_IDLE_TIMEOUT_S     Stop a session whose client sends no request for
+                           this many seconds (default 900). 0: no limit.
+  C64RT_SESSION_MAX_S      Stop a session that has run this many seconds
+                           (default 14400). 0: no limit.
 
 The host always logs its start and stop, connections, failures, and each call
 from a skill script (c1541, petcat) with its outcome. --log-console adds the
@@ -119,8 +131,18 @@ async function main(): Promise<number> {
     return 2;
   }
 
+  let limits: HostLimits;
+  try {
+    limits = readLimits(process.env);
+  } catch (error) {
+    process.stderr.write(`${describeError(error)}\n`);
+    return 2;
+  }
+
   // First, so that every start, also a refused one, tells which runtime runs.
   log(`${PACKAGE.name} ${PACKAGE.version} (Node.js ${process.version}, ${process.platform} ${process.arch})`);
+
+  log(describeLimits(limits));
 
   // Without an emulator the runtime is useless: refuse to start, by name and with the remedy.
   try {
@@ -156,6 +178,9 @@ async function main(): Promise<number> {
       host: "0.0.0.0",
       port,
       log,
+      maxSessions: limits.maxSessions,
+      idleTimeoutMs: limits.idleTimeoutMs,
+      sessionMaxMs: limits.sessionMaxMs,
       ...(process.env.C64RT_HOST_TOKEN === undefined || process.env.C64RT_HOST_TOKEN === "" ? {} : { token: process.env.C64RT_HOST_TOKEN }),
       vice: { version: `${vice.major}.${vice.minor}`, ...(vice.revision === undefined ? {} : { revision: vice.revision }) },
       createViceSession: viceSessionFactory({

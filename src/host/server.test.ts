@@ -647,3 +647,49 @@ test("a host with an empty token accepts every client", async () => {
   assert.equal(((await client.next()) as { type: string }).type, "ready");
   client.end();
 });
+
+test("a host at its session limit refuses the next client and takes a new one when a session ends", async () => {
+  const log: StubLog = { started: [], closed: 0 };
+  const lines: string[] = [];
+  const server = await startHostServer({ port: 0, createViceSession: stubFactory(log), maxSessions: 1, log: (line) => lines.push(line) });
+  servers.push(server);
+  const first = await RawClient.open(server);
+  first.send(hello);
+  assert.equal(((await first.next()) as { type: string }).type, "ready");
+  const second = await RawClient.open(server);
+  second.send(hello);
+  const reply = (await second.next()) as { type: string; error: { code: string } };
+  assert.equal(reply.type, "error");
+  assert.equal(reply.error.code, "limit-exceeded");
+  await second.closed;
+  assert.equal(log.started.length, 1);
+  first.end();
+  await first.closed;
+  await waitFor(() => lines.some((line) => /session [0-9a-f]{8} stopped/.test(line)));
+  const third = await RawClient.open(server);
+  third.send(hello);
+  assert.equal(((await third.next()) as { type: string }).type, "ready");
+  assert.ok(lines.some((line) => /session [0-9a-f]{8} started/.test(line)));
+});
+
+test("a session that sends no request for the idle time is stopped", async () => {
+  const log: StubLog = { started: [], closed: 0 };
+  const server = await startHostServer({ port: 0, createViceSession: stubFactory(log), idleTimeoutMs: 100, heartbeatTimeoutMs: 60_000 });
+  servers.push(server);
+  const client = await RawClient.open(server);
+  client.send(hello);
+  assert.equal(((await client.next()) as { type: string }).type, "ready");
+  await client.closed;
+  await waitFor(() => log.closed === 1);
+});
+
+test("a session that runs past its time limit is stopped", async () => {
+  const log: StubLog = { started: [], closed: 0 };
+  const server = await startHostServer({ port: 0, createViceSession: stubFactory(log), sessionMaxMs: 100, heartbeatTimeoutMs: 60_000 });
+  servers.push(server);
+  const client = await RawClient.open(server);
+  client.send(hello);
+  assert.equal(((await client.next()) as { type: string }).type, "ready");
+  await client.closed;
+  await waitFor(() => log.closed === 1);
+});

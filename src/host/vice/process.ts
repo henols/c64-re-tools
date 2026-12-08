@@ -24,10 +24,10 @@
 //   start option only, so headless and windowed are two VICE processes.
 //   A headless VICE plays no sound: `-sounddev dummy` keeps the SID emulated.
 
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { describeError } from "../../errors.ts";
@@ -79,6 +79,43 @@ export async function freePorts(count: number): Promise<number[]> {
   }
 }
 
+/** The ROM files that the operator can give in C64RT_ROM_DIR (file name, in lower case, and the VICE option that takes it). */
+export const ROM_FILES: readonly (readonly [string, string])[] = [
+  ["kernal", "-kernal"],
+  ["basic", "-basic"],
+  ["chargen", "-chargen"],
+  ["dos1540", "-dos1540"],
+  ["dos1541", "-dos1541"],
+  ["dos1541ii", "-dos1541II"],
+  ["dos1570", "-dos1570"],
+  ["dos1571", "-dos1571"],
+  ["dos1581", "-dos1581"],
+  ["dos2000", "-dos2000"],
+  ["dos4000", "-dos4000"],
+  ["doscmdhd", "-dosCMDHD"],
+];
+
+/**
+ * VICE options for the ROM files in a directory. A file is found by its name
+ * without regard to case. A name that is not in ROM_FILES is ignored, and a
+ * file that is missing leaves the ROM that comes with VICE.
+ */
+export function romArguments(directory: string | undefined): string[] {
+  if (directory === undefined || directory === "") return [];
+  let names: string[];
+  try {
+    names = readdirSync(directory);
+  } catch (error) {
+    throw new WireFailure("installation-incomplete", `The ROM directory ${directory} cannot be read: ${describeError(error)}`);
+  }
+  const args: string[] = [];
+  for (const [file, option] of ROM_FILES) {
+    const found = names.find((name) => name.toLowerCase() === file);
+    if (found !== undefined) args.push(option, resolve(directory, found));
+  }
+  return args;
+}
+
 /** A VICE with no window (the default) or one with a window the user can use. */
 export type ViceMode = "headless" | "window";
 
@@ -90,6 +127,8 @@ export function viceArguments(options: {
   logFile: string;
   videoStandard: VideoStandard;
   mode: ViceMode;
+  /** Extra VICE options after the fixed ones, for example from romArguments. */
+  extra?: readonly string[];
 }): string[] {
   const headless = options.mode === "headless" ? ["-console", "-sounddev", "dummy"] : [];
   return [
@@ -137,6 +176,7 @@ export function viceArguments(options: {
     "37",
     "-controlport2device",
     "37",
+    ...(options.extra ?? []),
     ...headless,
   ];
 }
@@ -150,6 +190,8 @@ export interface LaunchOptions {
   env?: NodeJS.ProcessEnv;
   readyTimeoutMs?: number;
   log?: (line: string) => void;
+  /** VICE options for the ROMs of one session. They come after the ones of C64RT_ROM_DIR and win. */
+  roms?: readonly string[];
 }
 
 /** A running, ready VICE with its binary monitor connected. */
@@ -275,7 +317,7 @@ async function launchOnce(options: LaunchOptions): Promise<ViceProcess> {
   // Owned by the supervisor: its exit guard and the watchdog remove it if this process dies.
   const releaseScratch = options.supervisor.ownPath(scratch);
   const mode = options.mode ?? "headless";
-  const argv = viceArguments({ binary, port, textPort, configFile: join(scratch, "vicerc"), logFile: join(scratch, "vice.log"), videoStandard: options.videoStandard, mode });
+  const argv = viceArguments({ binary, port, textPort, configFile: join(scratch, "vicerc"), logFile: join(scratch, "vice.log"), videoStandard: options.videoStandard, mode, extra: [...romArguments(env.C64RT_ROM_DIR), ...(options.roms ?? [])] });
   const child = options.supervisor.spawn(argv, {
     cwd: scratch,
     // Keep VICE's config, cache and state away from the user's own VICE setup, and

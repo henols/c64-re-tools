@@ -46,6 +46,11 @@ export const MAX_EXECUTION_COUNT = 10_000;
 export const AUTOSTART_TYPES = ["prg", "p00", "t64", "tap", "d64", "d71", "d81", "g64", "x64", "crt"] as const;
 export const DISK_TYPES = ["d64", "d71", "d81", "g64", "x64"] as const;
 
+/** The ROMs that c64_rom replaces, and the most bytes of one ROM image. */
+export const ROM_KINDS = ["kernal", "basic", "chargen", "dos1540", "dos1541", "dos1541ii", "dos1570", "dos1571", "dos1581", "dos2000", "dos4000", "doscmdhd"] as const;
+export type RomKind = (typeof ROM_KINDS)[number];
+export const MAX_ROM_BYTES = 1024 * 1024;
+
 /** Most bytes c64_keyboard queues in one call. */
 export const MAX_KEYBOARD_BYTES = 1024;
 
@@ -542,6 +547,8 @@ export interface ViceOperations {
   autostart: { params: { type: string; index: number; run: boolean }; result: { state: RunState; joysticksCentred?: Array<1 | 2> } };
   /** Attachment: the disk image bytes; `type` is the file's extension. */
   diskAttach: { params: { type: string }; result: { attached: boolean } };
+  /** Attachment: the ROM image. VICE starts again with it, so the machine state is lost. */
+  romSet: { params: { kind: RomKind }; result: { state: RunState } };
   /** pc is the reset vector when run is false: the CPU stops there. */
   reset: { params: { mode: ResetMode; run: boolean }; result: { state: RunState; pc?: number } };
   /** `data`: PETSCII bytes as lowercase hex. */
@@ -597,7 +604,7 @@ export type ViceOperation = keyof ViceOperations;
 /** How many attachments an operation takes; a snapshotFile restore takes the .vsf. */
 export function attachmentCount(op: ViceOperation, params?: unknown): number {
   if (op === "snapshotFile") return isObject(params) && params.action === "restore" ? 1 : 0;
-  return op === "programLoad" || op === "autostart" || op === "diskAttach" ? 1 : 0;
+  return op === "programLoad" || op === "autostart" || op === "diskAttach" || op === "romSet" ? 1 : 0;
 }
 
 /** A space field. `what` names the field in the refusal. */
@@ -893,6 +900,11 @@ const PARAMS: { [O in ViceOperation]: (params: Fields) => ViceOperations[O]["par
     if (!isOneOf(DISK_TYPES, params.type)) invalid(`the disk image must be one of: ${DISK_TYPES.map((type) => `.${type}`).join(", ")}`);
     return { type: params.type };
   },
+  romSet: (params) => {
+    onlyFields(params, ["kind"]);
+    if (!isOneOf(ROM_KINDS, params.kind)) invalid("kind must be one of: " + ROM_KINDS.join(", "));
+    return { kind: params.kind };
+  },
   keyboard: (params) => {
     onlyFields(params, ["data"]);
     if (!isHexData(params.data) || params.data.length === 0) invalid("data must be PETSCII bytes as lowercase hex");
@@ -1145,6 +1157,7 @@ const RESULTS: Record<ViceOperation, (value: Fields) => boolean> = {
     (value.joysticksCentred === undefined || (Array.isArray(value.joysticksCentred) && value.joysticksCentred.every((port) => port === 1 || port === 2))),
   programLoad: (value) => isOneOf(RUN_STATES, value.state) && isInteger(value.loadAddress, 0, 0xffff) && isInteger(value.size, 1, 0x10000),
   diskAttach: (value) => typeof value.attached === "boolean",
+  romSet: (value) => isOneOf(RUN_STATES, value.state),
   keyboard: (value) => isInteger(value.queuedBytes, 1, MAX_KEYBOARD_BYTES),
   press: (value) =>
     isInteger(value.taps, 0, MAX_PRESS_TAPS) &&

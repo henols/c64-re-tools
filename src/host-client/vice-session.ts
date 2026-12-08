@@ -3,7 +3,7 @@
 
 import { isRefusal } from "../errors.ts";
 import { ProtocolError, WireFailure, type VideoStandard } from "../protocol/messages.ts";
-import { MAX_MEMORY_READ, traceHitsFromAttachment, validateViceResult, type TraceResult, type Breakpoint, type BreakpointParams, type PointRemoved, type Watchpoint, type WatchpointParams, type ExecutionParams, type ExecutionResult, type JoystickState, type MachineStatus, type PressResult, type MemmapRange, type MemoryWriteParams, type ProfileEntry, type RegisterValues, type ResetMode, type RunState, type RunTarget, type RunUntilResult, type MemoryReadParams, type MemoryReadResult, type Registers, type Space, type ViceOperation, type ViceOperations } from "../protocol/vice.ts";
+import { MAX_MEMORY_READ, traceHitsFromAttachment, validateViceResult, type TraceResult, type Breakpoint, type BreakpointParams, type PointRemoved, type Watchpoint, type WatchpointParams, type ExecutionParams, type ExecutionResult, type JoystickState, type MachineStatus, type PressResult, type MemmapRange, type MemoryWriteParams, type ProfileEntry, type RegisterValues, type RomKind, type ResetMode, type RunState, type RunTarget, type RunUntilResult, type MemoryReadParams, type MemoryReadResult, type Registers, type Space, type ViceOperation, type ViceOperations } from "../protocol/vice.ts";
 import type { KeyTap } from "../c64-keys.ts";
 import { HostConnection } from "./connect.ts";
 import { readProjectFile } from "./transfer.ts";
@@ -145,6 +145,12 @@ export class ViceSessionClient {
   async diskAttach(params: { path: string; root?: string }): Promise<{ attached: boolean }> {
     const file = projectFile(params);
     return this.#request("diskAttach", { type: file.type }, [file.bytes]);
+  }
+
+  /** Gives the session a ROM from a project file. VICE starts again with it: the machine state is lost. */
+  async romSet(params: { kind: RomKind; path: string; root?: string }): Promise<{ state: RunState }> {
+    const file = projectFile(params);
+    return this.#request("romSet", { kind: params.kind }, [file.bytes]);
   }
 
   reset(params: { mode: ResetMode; run: boolean }): Promise<{ state: RunState; pc?: number }> {

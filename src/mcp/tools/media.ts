@@ -10,7 +10,7 @@ import { formatC64Address } from "../../c64.ts";
 import { refuseNotPrg } from "../../host-client/image.ts";
 import { readProjectFile, toolFile } from "../../host-client/transfer.ts";
 import { WireFailure } from "../../protocol/messages.ts";
-import { AUTOSTART_TYPES, DISK_TYPES, MAX_SNAPSHOTS, RUN_STATES } from "../../protocol/vice.ts";
+import { AUTOSTART_TYPES, DISK_TYPES, MAX_SNAPSHOTS, ROM_KINDS, RUN_STATES } from "../../protocol/vice.ts";
 import { OutInput, writeOut, WrittenOutput } from "../output.ts";
 import { AddressInput } from "../inputs.ts";
 import { AddressOutput, defineTool, requireFields, TransientName } from "../server.ts";
@@ -95,6 +95,24 @@ const c64DiskAttach = defineTool({
   },
 });
 
+const c64Rom = defineTool({
+  name: "c64_rom",
+  title: "Replace a ROM",
+  description:
+    "Replace one ROM of this machine with an image from the project, for example a custom KERNAL or a drive ROM. " +
+    "The kinds are: " + ROM_KINDS.join(", ") + ". " +
+    "The emulator starts again with the ROM. The machine starts from power on and loses its memory, breakpoints and disk. " +
+    "Call this first, before you load a program. The ROM stays for the rest of the session. A ROM image has at most 1 MiB. " +
+    "The window must be closed.",
+  inputSchema: z.object({ kind: z.enum(ROM_KINDS), path: FilePath }).strict(),
+  outputSchema: z.object({ state: z.enum(RUN_STATES) }),
+  readOnly: false,
+  async run(input, session) {
+    const { file, root } = toolFile(input.path, "read");
+    return session.romSet({ kind: input.kind, path: file, root });
+  },
+});
+
 const c64Snapshot = defineTool({
   outActions: ["save"],
   name: "c64_snapshot",
@@ -148,4 +166,4 @@ const c64Snapshot = defineTool({
   },
 });
 
-export const mediaTools = [c64Autostart, c64ProgramLoad, c64DiskAttach, c64Snapshot];
+export const mediaTools = [c64Autostart, c64ProgramLoad, c64DiskAttach, c64Rom, c64Snapshot];
