@@ -196,7 +196,8 @@ class Connection {
     if (this.#state === "handshake") {
       if (message.type !== "hello") throw new ProtocolError("first message is not hello");
       clearTimeout(this.#handshakeTimer);
-      const mismatch = checkHello(message, this.#release) ?? checkToken(message, this.#options.token);
+      // The token comes first: a client without it learns nothing about the host, not even its release.
+      const mismatch = checkToken(message, this.#options.token) ?? checkHello(message, this.#release);
       if (mismatch !== undefined) {
         this.#log(`refusing a client: ${mismatch.message}`);
         trace().event("connection.refused", { connection: this.#id, role: message.role, ...mismatch });
