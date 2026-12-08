@@ -616,14 +616,27 @@ test("a host with a token accepts the token and tells its VICE in ready", async 
   client.end();
 });
 
-test("a protocol mismatch is reported before the token check", async () => {
+test("the token is checked before the protocol", async () => {
   const server = await startHostServer({ port: 0, createViceSession: stubFactory({ started: [], closed: 0 }), token: "secret-token" });
   servers.push(server);
   const client = await RawClient.open(server);
   client.send({ ...hello, version: HOST_PROTOCOL_VERSION + 1, token: "wrong" });
   const reply = (await client.next()) as { error: { message: string } };
-  assert.doesNotMatch(reply.error.message, /refused the token/);
+  assert.match(reply.error.message, /refused the token/);
   await client.closed;
+});
+
+test("a wrong token with an old release does not show the release of the host", async () => {
+  const log: StubLog = { started: [], closed: 0 };
+  const server = await startHostServer({ port: 0, createViceSession: stubFactory(log), release: "2.1.5", token: "secret-token" });
+  servers.push(server);
+  const client = await RawClient.open(server);
+  client.send({ ...hello, release: "2.1.4", token: "wrong" });
+  const reply = (await client.next()) as { error: { message: string } };
+  assert.match(reply.error.message, /refused the token/);
+  assert.doesNotMatch(reply.error.message, /2\.1\.5|older release/);
+  await client.closed;
+  assert.equal(log.started.length, 0);
 });
 
 test("a host with an empty token accepts every client", async () => {

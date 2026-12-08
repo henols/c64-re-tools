@@ -45,13 +45,13 @@ Options:
   --healthcheck            Exit 0 if a host accepts a connection on 127.0.0.1
                            at the port, else 1. It sends no data and needs no
                            token; for a container health check.
+  --help                   Show this help.
 
 Environment:
   C64RT_HOST_TOKEN         When set and not empty, a client must give the same
                            token, or the host refuses it. Change the token by
                            restarting the host with a new value. When not set,
                            the host accepts every client.
-  --help                   Show this help.
 
 The host always logs its start and stop, connections, failures, and each call
 from a skill script (c1541, petcat) with its outcome. --log-console adds the
