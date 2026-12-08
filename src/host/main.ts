@@ -53,6 +53,11 @@ Environment:
                            token, or the host refuses it. Change the token by
                            restarting the host with a new value. When not set,
                            the host accepts every client.
+  C64RT_ROM_DIR            A directory with ROM files that replace the ROMs of
+                           VICE: kernal, basic, chargen, dos1540, dos1541,
+                           dos1541ii, dos1570, dos1571, dos1581, dos2000,
+                           dos4000, doscmdhd (any case). The host does not
+                           start if VICE cannot load one of them.
   C64RT_MAX_SESSIONS       The most sessions that run at once (default 4). A
                            client that asks for one more is refused. 0: no limit.
   C64RT_IDLE_TIMEOUT_S     Stop a session whose client sends no request for

@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { WireFailure } from "../../protocol/messages.ts";
 import { ProcessSupervisor, type SupervisedProcess } from "../../native/processes.ts";
-import { checkViceStarts, findVice, freePort, freePorts, launchVice, viceArguments } from "./process.ts";
+import { checkViceStarts, findVice, freePort, freePorts, launchVice, romArguments, viceArguments } from "./process.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "c64-re-tools-test-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -242,4 +242,24 @@ test("a VICE that exits while it starts is started again, up to three times", { 
   } finally {
     await real.stopAll();
   }
+});
+
+test("romArguments gives an option for each known ROM file, found without regard to case, and nothing without a directory", () => {
+  const dir = mkdtempSync(join(tmpdir(), "c64rt-roms-"));
+  try {
+    writeFileSync(join(dir, "KERNAL"), "k");
+    writeFileSync(join(dir, "dos1581"), "d");
+    writeFileSync(join(dir, "notes.txt"), "x");
+    assert.deepEqual(romArguments(dir), ["-kernal", join(dir, "KERNAL"), "-dos1581", join(dir, "dos1581")]);
+    assert.deepEqual(romArguments(undefined), []);
+    assert.deepEqual(romArguments(""), []);
+    assert.throws(() => romArguments(join(dir, "missing")), (error: unknown) => error instanceof WireFailure && error.code === "installation-incomplete");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("viceArguments puts the extra options before the headless ones", () => {
+  const args = viceArguments({ binary: "x", port: 1, textPort: 2, configFile: "c", logFile: "l", videoStandard: "pal", mode: "headless", extra: ["-kernal", "k"] });
+  assert.ok(args.indexOf("-kernal") > args.indexOf("-default") && args.indexOf("-kernal") < args.indexOf("-console"));
 });
