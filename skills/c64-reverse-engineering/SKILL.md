@@ -24,12 +24,14 @@ Do the specialist work of each task as that task tells. Do not do it in another 
 
 ## Terms
 
-- **Reference file**: the program file or the capture that you examined. A test compares the rebuild with it. It can be a crack, a snapshot, a memory dump, a disk image or a commercial release.
+- **Reference file** (reference artifact or capture): the program file or the capture that you examined. A test compares the rebuild with it. It can be a crack, a snapshot, a memory dump, a disk image or a commercial release.
 - **Base release**: the release whose bytes are the program of the project knowledge. Its label and its folder do not tell where the bytes came from.
+- **Default build**: `build/clean.prg`, or `build/clean_loader.prg` for a source with a loader. It is a rebuild, not a release.
 - **Commercial original**: the release that the publisher sold. You can use this term also when nobody examined that release.
 - **Authenticated original**: a commercial original with recorded evidence that it is genuine, for example the disk of the publisher.
 - Write that a rebuild is identical to the commercial original only after a compare with an authenticated original. A PASS of a compare is true only for the bytes of its reference file, for example a crack.
 - Bytes that several related copies share do not prove the bytes of the commercial original.
+- Keep three kinds of statement apart: bytes that a run or a compare observed, deductions from the code, and inferences about history. Give the scope of each.
 
 ## Project rules
 

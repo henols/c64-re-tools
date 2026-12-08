@@ -27,12 +27,13 @@ These rules apply to each page that you write. The `link` command checks the rul
 - Mark each fact with its evidence, as text:
   - **Observed**: a run showed it. A capture of a run and a compare of the releases count as runs.
   - **Code**: the code shows it, and no run showed it.
-  - **Conclusion**: an interpretation of the facts.
+  - **Conclusion**: an interpretation of the facts about how the program works.
+  - **Inference**: a statement about history that the facts only suggest: who made the program, when, on which machine, or which release came from which. It is not a fact about the bytes or the code.
 - Put the mark at the end of the paragraph or the list item. When the facts of a paragraph have different evidence, mark each fact.
 - The evidence line tells the reader the marks. Put it under the first paragraph of each entry page, and in the conventions block of each subsystem page:
 
   ```markdown
-  **Evidence.** **Observed** marks a fact that a run showed. **Code** marks a fact from the code only. **Conclusion** marks an interpretation.
+  **Evidence.** **Observed** marks a fact that a run showed. **Code** marks a fact from the code only. **Conclusion** marks an interpretation of how the program works. **Inference** marks a historical statement that the facts only suggest.
   ```
 
 - Do not write the name of a JSON file in a page, and do not link to it. Examples are a scenario, a run file, a capture and a list that the source generation wrote. These files are input and output of the tools. They do not help a reader to understand the program.
@@ -57,8 +58,9 @@ Rules:
 - Two releases that can come from the same copy do not give two items of evidence. A byte that most releases have is not always a byte of the commercial original.
 - **Observed** does not tell who made the program, its history, or the bytes of a release that you did not examine.
 - **Code** does not tell that a release that you did not examine does the same.
-- For a **Conclusion**, give the facts that it uses and the other possible interpretations. For example, source text in the format of an Apple II assembler does not prove the computer of the authors.
+- For a **Conclusion** or an **Inference**, give the facts that it uses, its scope and the other possible interpretations. For example, source text in the format of an Apple II assembler supports a statement about the encoding of the text. The computer of the authors stays an open question without more evidence (**Inference**).
 - Bytes that no run read are not always bytes that the program cannot read. Give the runs and the checks that show the limit.
+- Put the scope and the limits before the first historical statement: first in the first paragraph, and again before any page that tells history.
 - Write the limits in the first paragraph. Write them again in each short summary that can tell more than the evidence shows.
 
 ## Diagrams and images
