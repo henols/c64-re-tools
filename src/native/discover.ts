@@ -5,7 +5,7 @@
 import { accessSync, constants, statSync } from "node:fs";
 import { isAbsolute, join, posix, win32 } from "node:path";
 
-import { WireFailure } from "../protocol/messages.ts";
+import { MIN_VICE_REVISION, WireFailure } from "../protocol/messages.ts";
 
 /** The remedy for a missing native tool: the dev container of c64-re-tools installs every one. */
 export const INSTALL_STEPS = "The dev container of c64-re-tools installs it at each start: restart the container, or rebuild it. Without that dev container, set it up as https://github.com/henols/c64-re-tools#dev-container tells.";
@@ -119,7 +119,7 @@ export interface ViceFlaw {
 const VICE_FLAWS = [
   {
     upTo: { major: 3, minor: 10 },
-    fixedRevision: 45971,
+    fixedRevision: MIN_VICE_REVISION,
     breaks: ["joystick", "tape", "keyboard"],
     text:
       "VICE 3.10 and older hold bits 5-7 of CIA 1 ports A and B low with the joystick device that c64-re-tools uses (VICE bug #2202). " +

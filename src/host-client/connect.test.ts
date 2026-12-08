@@ -103,6 +103,16 @@ test("a ready host of another release is refused as installation-incomplete and 
   await (await HostConnection.open({ role: "vice-session", env: await fakeHost({ type: "ready", release: "2.1.4" }), release: "0.0.0-development" })).close();
 });
 
+test("a host with a VICE older than r45971 is refused and closed; releases, r45971 and the override pass", async () => {
+  const ready = (revision?: number): HostMessage => ({ type: "ready", release: PACKAGE.version, vice: revision === undefined ? { version: "3.10" } : { version: "3.10", revision } });
+  await assert.rejects(
+    HostConnection.open({ role: "vice-session", env: await fakeHost(ready(45970)) }),
+    (error: unknown) => failsWith("installation-incomplete")(error) && /r45970/.test((error as Error).message) && /C64RT_ALLOW_OLD_VICE=1/.test((error as Error).message),
+  );
+  for (const revision of [45971, 46290, undefined]) await (await HostConnection.open({ role: "vice-session", env: await fakeHost(ready(revision)) })).close();
+  await (await HostConnection.open({ role: "vice-session", env: { ...(await fakeHost(ready(45970))), C64RT_ALLOW_OLD_VICE: "1" } })).close();
+});
+
 test("a ready without a release is installation-incomplete", async () => {
   const body = Buffer.from(JSON.stringify({ type: "ready" }));
   const header = Buffer.alloc(4);

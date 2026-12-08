@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { WireFailure } from "../protocol/messages.ts";
+import { viceRevisionTooOld, WireFailure } from "../protocol/messages.ts";
 import { ACME, environmentValue, findOnPath, findTool, INSTALL_STEPS, pathSuffixes } from "./discover.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "c64-re-tools-discover-"));
@@ -58,4 +58,10 @@ test("a missing or wrongly configured tool is refused by name with the remedy", 
   assert.throws(() => findTool(ACME, { PATH: join(scratch, "empty") }), refused);
   assert.throws(() => findTool(ACME, { C64RT_ACME: "acme", PATH: scratch }), refused);
   assert.throws(() => findTool(ACME, { C64RT_ACME: join(scratch, "missing"), PATH: scratch }), refused);
+});
+
+test("only a known revision before r45971 is too old", () => {
+  assert.equal(viceRevisionTooOld({ revision: 45970 }), true);
+  assert.equal(viceRevisionTooOld({ revision: 45971 }), false);
+  assert.equal(viceRevisionTooOld({}), false);
 });
