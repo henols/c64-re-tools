@@ -111,12 +111,12 @@ docker run --rm ghcr.io/henols/vice-host:sha-1a2b3c4 --version
 - The image labels `se.henols.vice.service.version`, `se.henols.vice.protocol.version` and `se.henols.vice.revision` hold the same versions. VICE is SVN r45971 or later.
 - The health check opens a TCP connection to the host port and closes it. It sends no data, so it needs no token. `docker inspect` shows `healthy` when the host listens.
 - The container runs as uid 10001. It works with `--read-only --tmpfs /tmp`.
-- The host has no session limit. With no token it accepts every client: publish port 6464 on a private network only. To require a token, see [Remote service](#remote-service).
+- With no token the host accepts every client: publish port 6464 on a private network only. To require a token, see [Remote service](#remote-service). For ROMs, limits, logs and tests, see [Operating the service](#operating-the-service).
 
 ### Remote service
 
 The MCP server and the Host Runtime can run on different machines with no shared
-file system. Every file (PRG, D64, ROM image) goes over the connection, so each
+file system. Every file (PRG, D64) goes over the connection, so each
 file is limited to 16 MiB, and a directory to 4096 files.
 
 Start the service with a token:
@@ -162,6 +162,50 @@ To rotate the token, restart the service with the new token, and then change
 `C64RT_HOST_TOKEN` in the MCP declaration. The service reads the token only at start.
 The token travels in clear text over TCP: use a private network or a TLS tunnel.
 
+### Operating the service
+
+**ROMs.** The image holds the ROMs that VICE ships: C64 KERNAL, BASIC, character set and the 1541 DOS ROM. It cannot hold DolffyDOS, other KERNAL replacements or the CMD FD/HD drive ROMs: their licences do not allow it. To use such ROMs, mount a directory and name it in `C64RT_ROM_DIR`:
+
+```
+docker run --rm -p 6464:6464 -e C64RT_HOST_TOKEN=<token> \
+  -v /srv/c64roms:/roms:ro -e C64RT_ROM_DIR=/roms ghcr.io/henols/vice-host:sha-1a2b3c4
+```
+
+The host reads the directory at each VICE start. A file name picks the ROM (case does not matter): `kernal`, `basic`, `chargen`, `dos1540`, `dos1541`, `dos1541ii`, `dos1570`, `dos1571`, `dos1581`, `dos2000`, `dos4000` or `doscmdhd`. A name that is not in the list is ignored. A ROM that is not in the directory stays the ROM of VICE. A ROM that VICE cannot load stops the host at start. The ROM applies to every session of the service: one service runs one ROM set, so run a second service for a second set. A ROM cannot be sent per session over the connection.
+
+**Limits.** Set these variables on the service. `0` means no limit.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `C64RT_MAX_SESSIONS` | 4 | Most VICE sessions at the same time. The next client gets the error `limit-exceeded` and the host closes its connection. |
+| `C64RT_IDLE_TIMEOUT_S` | 900 | A session with no request for this time stops. |
+| `C64RT_SESSION_MAX_S` | 14400 | A session stops after this time, active or not. |
+
+One VICE session needs about one CPU core while the program runs (more with warp) and about 50 MiB of memory (measured: 43 MiB). For compose, give the container `cpus: <sessions>` and `mem_limit: <sessions x 128 MiB>`, plus 256 MiB for the host.
+
+**Log.** The host writes to stderr and nothing else: the container has no log file. Each session has one line at its start and one at its stop, with an 8-digit hexadecimal session id:
+
+```
+connection 1: session 830e2e71 started (pal) from 10.0.0.5:46864
+connection 1: session 830e2e71 stopped after 1 s: client closed
+```
+
+The reason of a stop is `client closed`, `client lost`, `idle timeout`, `time limit` or `host stopping`. The log holds no token and no file contents. The start of the host logs the limits that apply.
+
+**Stop and restart.** On SIGTERM or SIGINT the host stops every VICE session and exits with code 0. A client that disconnects stops its own VICE at once. Give the container `stop_grace_period: 20s` and `init: true`. After a stop no VICE process stays.
+
+**Smoke test.** This test starts a session on the remote service, loads a PRG, reads its bytes from memory, takes a screenshot and stops the session. It exits 0 when every step is `ok`, and 1 at the first step that fails. Run it after each deployment:
+
+```
+C64RT_HOST=vice.example.net:6464 C64RT_HOST_TOKEN=<token> npx -y --package=@henols/c64-re-tools@latest c64-re-tools smoke
+```
+
+**Check that a client with no token is refused.** Run the same command with `--expect-refused`. It sends no token. It exits 0 only when the host refuses the client, and 1 when the host accepts it. A service that runs with no token accepts every client, so this check fails on it.
+
+```
+C64RT_HOST=vice.example.net:6464 npx -y --package=@henols/c64-re-tools@latest c64-re-tools smoke --expect-refused
+```
+
 ## Use it
 
 Start the agent in the project, for example `claude`, and ask for what you want:
@@ -198,6 +242,7 @@ Set the host variables where the Host Runtime starts, and the others in
 | `C64RT_VICE`, `C64RT_C1541`, `C64RT_PETCAT` | Full path of the VICE tool, when it is not on `PATH` (host). |
 | `C64RT_HOST` | `host:port` of the Host Runtime, when it is not on 127.0.0.1, `host.docker.internal` or `host.containers.internal` at port 6464. |
 | `C64RT_HOST_TOKEN` | Host: the token that every client must send. MCP server and `doctor`: the token to send. Never logged. See [Remote service](#remote-service). |
+| `C64RT_ROM_DIR`, `C64RT_MAX_SESSIONS`, `C64RT_IDLE_TIMEOUT_S`, `C64RT_SESSION_MAX_S` | Host: a ROM directory and the session limits. See [Operating the service](#operating-the-service). |
 | `C64RT_VIDEO` | `pal` (default) or `ntsc`. |
 | `C64RT_TRACE` | A directory for the trace of the MCP server and the skill scripts. See [Trace](#trace). |
 
