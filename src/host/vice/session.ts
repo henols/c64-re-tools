@@ -5,7 +5,7 @@
 
 import { isOneOf, WireFailure, type VideoStandard } from "../../protocol/messages.ts";
 import { DISK_IMAGE_TYPES, type DiskFile, type DiskImageType } from "../../protocol/tools.ts";
-import { MAX_BASELINES, MAX_SNAPSHOTS, MAX_COMPARE_DIFFERENCES, RASTER, type Breakpoint, type BreakpointParams, type PointRemoved, type Condition, type ExecutionParams, type HistoryEntry, type RunTarget, type RunUntilResult, type ScreenComparison, type CiaSelection, type CiaState, type ObserveParams, type ObserveResult, type SidState, type SpriteState, type ViciiState, type JoystickState, type Watchpoint, type WatchpointParams, type ExecutionResult, type MachineStatus, type TraceHit, type TraceKind, type TraceResult, type PointStopReason, type PressResult, type RunState, type ViceOperation, type ViceOperations, type WindowResult } from "../../protocol/vice.ts";
+import { MAX_BASELINES, MAX_ROM_BYTES, type RomKind, MAX_SNAPSHOTS, MAX_COMPARE_DIFFERENCES, RASTER, type Breakpoint, type BreakpointParams, type PointRemoved, type Condition, type ExecutionParams, type HistoryEntry, type RunTarget, type RunUntilResult, type ScreenComparison, type CiaSelection, type CiaState, type ObserveParams, type ObserveResult, type SidState, type SpriteState, type ViciiState, type JoystickState, type Watchpoint, type WatchpointParams, type ExecutionResult, type MachineStatus, type TraceHit, type TraceKind, type TraceResult, type PointStopReason, type PressResult, type RunState, type ViceOperation, type ViceOperations, type WindowResult } from "../../protocol/vice.ts";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -34,7 +34,7 @@ import { describeError, isRefusal } from "../../errors.ts";
 import type { ViceFeature, ViceFlaw } from "../../native/discover.ts";
 import { checkMedia, hasSignature } from "../../media.ts";
 import { pressSnapshotRestore, setSnapshotMatrix } from "../../vsf.ts";
-import { launchVice, startErrorLines, type ViceMode, type ViceProcess } from "./process.ts";
+import { launchVice, ROM_FILES, startErrorLines, type ViceMode, type ViceProcess } from "./process.ts";
 import { TextMonitorError, TextMonitorTimeoutError } from "./text-monitor.ts";
 
 const CRASH_SETTLE_MS = 500;
@@ -84,7 +84,7 @@ const WINDOW_CLOSED =
 const NOT_CARRIED = ["cpu history", "memory map", "profile", "keyboard input not yet typed"];
 
 /** Starts another VICE for this session; `log` also gets that launch's lines. */
-export type ViceLauncher = (mode: ViceMode, log: (line: string) => void) => Promise<ViceProcess>;
+export type ViceLauncher = (mode: ViceMode, log: (line: string) => void, roms: readonly string[]) => Promise<ViceProcess>;
 
 /** The machine as saved for a move to another VICE. */
 interface Handover {
@@ -252,6 +252,8 @@ export class ViceSession implements ViceSessionHandle {
   #cartridge = false;
   /** The last staged file of each kind that VICE took; VICE can still read it. */
   readonly #stagedFiles = new Map<StagedKind, string>();
+  /** The ROM files that c64_rom gave this session, by kind: every VICE of the session starts with them. */
+  readonly #romFiles = new Map<RomKind, string>();
   /** Session-local ids: one counter for breakpoints and watchpoints, from 1. */
   #nextPointId = 1;
   /**
@@ -322,7 +324,7 @@ export class ViceSession implements ViceSessionHandle {
     try {
       await dead.stop();
       if (this.#closed) return;
-      await this.#install(launch, "headless", handover);
+      await this.#install(launch, "headless", this.#romOptions(this.#romFiles), handover);
       this.#handover = undefined;
       this.#notice = new WireFailure("machine-state-lost", WINDOW_CLOSED);
       if (handover.running) await this.#resume();
@@ -449,6 +451,7 @@ export class ViceSession implements ViceSessionHandle {
       this.#replaceStaged("disk", file);
       return { attached: true };
     },
+    romSet: ({ kind }, attachments) => this.#romSet(kind, onlyAttachment(attachments)),
     reset: (params) => this.#reset(params),
     keyboard: async ({ data }) => {
       const bytes = Buffer.from(data, "hex");
@@ -1488,7 +1491,7 @@ export class ViceSession implements ViceSessionHandle {
     await this.#machine.saveSnapshot(handover.file);
     const old = this.#vice;
     try {
-      await this.#install(this.#launch, mode, handover);
+      await this.#install(this.#launch, mode, this.#romOptions(this.#romFiles), handover);
     } catch (error) {
       if (running && !this.#closed) await this.#resume().catch(() => {});
       throw error;
@@ -1509,12 +1512,12 @@ export class ViceSession implements ViceSessionHandle {
    * state again, then makes it the current VICE. On failure the new VICE is
    * stopped, the current one is untouched, and the error says why.
    */
-  async #install(launch: ViceLauncher, mode: ViceMode, handover: Handover): Promise<void> {
+  async #install(launch: ViceLauncher, mode: ViceMode, roms: readonly string[], handover?: Handover): Promise<void> {
     if (this.#closed) throw new WireFailure("machine-unavailable", "The emulator session is closed.");
     const output: string[] = [];
     let vice: ViceProcess;
     try {
-      vice = await launch(mode, (line) => output.push(line));
+      vice = await launch(mode, (line) => output.push(line), roms);
     } catch (error) {
       const reasons = startErrorLines(output);
       const what = mode === "window" ? "VICE with a window" : "a headless VICE";
@@ -1528,13 +1531,13 @@ export class ViceSession implements ViceSessionHandle {
     try {
       if (this.#closed) throw new WireFailure("machine-unavailable", "The emulator session is closed.");
       const adapter = await ViceAdapter.create(vice.monitor, vice.text);
-      await adapter.restoreSnapshot(handover.file);
+      if (handover !== undefined) await adapter.restoreSnapshot(handover.file);
       const points: Array<[PointRecord, number]> = [];
-      for (const point of [...this.#breakpoints.values(), ...this.#watchpoints.values()]) {
+      for (const point of handover === undefined ? [] : [...this.#breakpoints.values(), ...this.#watchpoints.values()]) {
         points.push([point, await setPoint(adapter, { ...pointRange(point), space: point.space, enabled: point.enabled, expression: point.expression })]);
       }
       for (const joystick of this.#joysticks.values()) await adapter.setJoystick(joystick);
-      await adapter.setWarp(handover.warp);
+      await adapter.setWarp(handover?.warp ?? false);
       await adapter.startProfiler();
       const clock = await adapter.clock();
       if (this.#closed) throw new WireFailure("machine-unavailable", "The emulator session is closed.");
@@ -1544,9 +1547,22 @@ export class ViceSession implements ViceSessionHandle {
       this.#clearJam();
       this.#mode = mode;
       for (const [point, checkpoint] of points) point.checkpoint = checkpoint;
-      this.#timingStart = clock - handover.elapsed;
       this.#checkpointHits = [];
-      this.#state = "stopped";
+      if (handover === undefined) {
+        // A machine that starts again from power on: it runs, with no points and the warp the user gave.
+        this.#timingStart = clock;
+        this.#breakpoints.clear();
+        this.#watchpoints.clear();
+        this.#cartridge = false;
+        this.#userWarp = false;
+        this.#atResetStop = false;
+        this.#stopSpace = "c64";
+        this.#lastStop = undefined;
+        this.#state = "running";
+      } else {
+        this.#timingStart = clock - handover.elapsed;
+        this.#state = "stopped";
+      }
     } catch (error) {
       await vice.stop().catch(() => {});
       if (error instanceof WireFailure) throw error;
@@ -1607,6 +1623,46 @@ export class ViceSession implements ViceSessionHandle {
   /** The C64 program counter; the machine must be stopped. */
   async #pc(): Promise<number> {
     return (await this.#machine.readRegisters("c64")).pc;
+  }
+
+  /** The VICE options for ROM files by kind. */
+  #romOptions(files: ReadonlyMap<RomKind, string>): string[] {
+    const args: string[] = [];
+    for (const [kind, option] of ROM_FILES) {
+      const file = files.get(kind as RomKind);
+      if (file !== undefined) args.push(option, file);
+    }
+    return args;
+  }
+
+  /**
+   * Starts VICE again with the ROM in `bytes` in place of the one of `kind`.
+   * The machine starts from power on: its memory, points and disk are lost.
+   * The old VICE stays as it was until the new one is ready.
+   */
+  async #romSet(kind: RomKind, bytes: Buffer): Promise<{ state: RunState }> {
+    if (bytes.length === 0 || bytes.length > MAX_ROM_BYTES) {
+      throw new WireFailure("invalid-input", "A ROM image has 1 to " + MAX_ROM_BYTES + " bytes. This one has " + bytes.length + ".");
+    }
+    if (this.#held !== undefined) throw new WireFailure("machine-unavailable", this.#heldWhy);
+    if (this.#launch === undefined) throw new WireFailure("operation-failed", "This session cannot start another emulator.");
+    if (this.#mode === "window") throw new WireFailure("operation-failed", "A ROM cannot be set while the window is open. Close the window first with c64_window.");
+    await this.#refuseWhileAutostartLoads("a new ROM now stops it before RUN", "set a ROM");
+    const file = this.#stage(bytes, "rom");
+    const files = new Map(this.#romFiles).set(kind, file);
+    this.#log("starting VICE again with a " + kind + " ROM of " + bytes.length + " bytes");
+    const old = this.#vice;
+    try {
+      await this.#install(this.#launch, this.#mode, this.#romOptions(files));
+    } catch (error) {
+      rmSync(file, { force: true });
+      throw error;
+    }
+    const previous = this.#romFiles.get(kind);
+    this.#romFiles.set(kind, file);
+    if (previous !== undefined) rmSync(previous, { force: true });
+    await old.stop().catch((error: unknown) => this.#log("stopping the earlier VICE failed: " + describeError(error)));
+    return { state: this.#state };
   }
 
   async #stop(): Promise<void> {
@@ -1893,7 +1949,7 @@ export function viceSessionFactory(options: {
   directory?: DiskDirectory;
 }): ViceSessionFactory {
   return async ({ videoStandard, log = options.log ?? (() => {}) }) => {
-    const launch: ViceLauncher = (mode, launchLog) =>
+    const launch: ViceLauncher = (mode, launchLog, roms) =>
       launchVice({
         videoStandard,
         mode,
@@ -1902,9 +1958,10 @@ export function viceSessionFactory(options: {
           log(line);
           launchLog(line);
         },
+        roms,
         ...(options.env === undefined ? {} : { env: options.env }),
       });
-    const vice = await launch("headless", () => {});
+    const vice = await launch("headless", () => {}, []);
     return ViceSession.start(vice, videoStandard, log, {
       launch,
       ownPath: (path) => options.supervisor.ownPath(path),

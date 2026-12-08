@@ -171,7 +171,7 @@ docker run --rm -p 6464:6464 -e C64RT_HOST_TOKEN=<token> \
   -v /srv/c64roms:/roms:ro -e C64RT_ROM_DIR=/roms ghcr.io/henols/vice-host:sha-1a2b3c4
 ```
 
-The host reads the directory at each VICE start. A file name picks the ROM (case does not matter): `kernal`, `basic`, `chargen`, `dos1540`, `dos1541`, `dos1541ii`, `dos1570`, `dos1571`, `dos1581`, `dos2000`, `dos4000` or `doscmdhd`. A name that is not in the list is ignored. A ROM that is not in the directory stays the ROM of VICE. A ROM that VICE cannot load stops the host at start. The ROM applies to every session of the service: one service runs one ROM set, so run a second service for a second set. A ROM cannot be sent per session over the connection.
+The host reads the directory at each VICE start. A file name picks the ROM (case does not matter): `kernal`, `basic`, `chargen`, `dos1540`, `dos1541`, `dos1541ii`, `dos1570`, `dos1571`, `dos1581`, `dos2000`, `dos4000` or `doscmdhd`. A name that is not in the list is ignored. A ROM that is not in the directory stays the ROM of VICE. A ROM that VICE cannot load stops the host at start. The ROM applies to every session of the service: one service runs one ROM set, so run a second service for a second set. For one session only, a client can send a ROM over the connection with the `c64_rom` tool. VICE then starts again with that ROM and the machine starts from power on, so call it before you load a program. The ROM stays until the session ends and no other session sees it.
 
 **Limits.** Set these variables on the service. `0` means no limit.
 

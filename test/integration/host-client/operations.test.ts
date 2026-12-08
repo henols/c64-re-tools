@@ -29,6 +29,7 @@ const TRACE_HITS = [{ point: 0, pc: 0x09c1, bytes: "8d11d0", text: "STA $d011", 
 const project = mkdtempSync(join(tmpdir(), "c64-re-tools-contract-"));
 writeFileSync(join(project, "game.prg"), Buffer.from([0x00, 0xc0, 0xea]));
 writeFileSync(join(project, "game.d64"), Buffer.alloc(16));
+writeFileSync(join(project, "kernal.bin"), Buffer.alloc(16));
 const home = process.cwd();
 beforeEach(() => process.chdir(project));
 // Windows cannot remove the current directory.
@@ -83,6 +84,7 @@ const EXAMPLES: Record<
   programLoad: { call: (c) => c.programLoad({ path: "game.prg", address: 0xc000 }), params: { address: 0xc000 }, result: { state: "stopped", loadAddress: 0xc000, size: 1 }, attachments: 1 },
   autostart: { call: (c) => c.autostart({ path: "game.prg", index: 0, run: true }), params: { type: "prg", index: 0, run: true }, result: { state: "running" }, attachments: 1 },
   diskAttach: { call: (c) => c.diskAttach({ path: "game.d64" }), params: { type: "d64" }, result: { attached: true }, attachments: 1 },
+  romSet: { call: (c) => c.romSet({ kind: "kernal", path: "kernal.bin" }), params: { kind: "kernal" }, result: { state: "running" }, attachments: 1 },
   reset: { call: (c) => c.reset({ mode: "hard", run: false }), params: { mode: "hard", run: false }, result: { state: "stopped" } },
   keyboard: { call: (c) => c.keyboard(Uint8Array.from([0x52, 0x0d])), params: { data: "520d" }, result: { queuedBytes: 2 } },
   joystick: { call: (c) => c.joystick({ port: 2, direction: "left", fire: true }), params: { port: 2, direction: "left", fire: true }, result: { port: 2, direction: "left", fire: true } },

@@ -284,6 +284,10 @@ test("media parameters are validated with invalid-input", () => {
   assert.throws(() => validateViceParams("diskAttach", { type: "prg" }), /\.d64/);
   assert.throws(() => validateViceParams("programLoad", { address: 0x10000 }), WireFailure);
   assert.equal(attachmentCount("diskAttach"), 1);
+  assert.deepEqual(validateViceParams("romSet", { kind: "dos1541" }), { kind: "dos1541" });
+  assert.throws(() => validateViceParams("romSet", { kind: "kernal2" }), /kind must be one of/);
+  assert.throws(() => validateViceParams("romSet", { kind: "kernal", path: "x" }), WireFailure);
+  assert.equal(attachmentCount("romSet"), 1);
   assert.equal(attachmentCount("status"), 0);
 });
 

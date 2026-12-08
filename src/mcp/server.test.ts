@@ -62,6 +62,7 @@ const PUBLIC_TOOLS = [
   "c64_autostart",
   "c64_program_load",
   "c64_disk_attach",
+  "c64_rom",
   "c64_snapshot",
 ] as const;
 
@@ -291,6 +292,10 @@ class FakeSession implements ViceSessionApi {
   async diskAttach(params: { path: string }) {
     this.media.push(["diskAttach", params]);
     return { attached: true };
+  }
+  async romSet(params: { kind: string; path: string }) {
+    this.media.push(["romSet", params]);
+    return { state: "running" as const };
   }
 
   executions: ExecutionParams[] = [];
@@ -562,12 +567,14 @@ test("media tools pass the absolute file and its project, and fill defaults", as
   });
   assert.deepEqual((await call(client, "c64_disk_attach", { path: at("releases", "game.d64") })).structuredContent, { attached: true });
   await call(client, "c64_autostart", { path: at("releases", "game.d64"), index: 1 });
+  assert.deepEqual((await call(client, "c64_rom", { kind: "kernal", path: at("roms", "kernal.bin") })).structuredContent, { state: "running" });
   const root = project;
   assert.deepEqual(session.media, [
     ["autostart", { path: at("releases", "game.d64"), index: 0, run: true, root }],
     ["programLoad", { path: at("build", "game.prg"), address: 0xc000, root }],
     ["diskAttach", { path: at("releases", "game.d64"), root }],
     ["autostart", { path: at("releases", "game.d64"), index: 2, run: true, root }],
+    ["romSet", { kind: "kernal", path: at("roms", "kernal.bin"), root }],
   ]);
   assert.equal(errorOf(await call(client, "c64_disk_attach", { path: "" })).code, "invalid-input");
   await client.close();

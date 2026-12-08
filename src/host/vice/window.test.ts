@@ -319,3 +319,47 @@ test("a session without a launcher cannot open a window", async () => {
   await assert.rejects(session.handle("window", { action: "open" }), failsWith("operation-failed"));
   await session.close();
 });
+
+test("a ROM gives the session a new VICE that starts from power on with the ROM; window moves keep it", async () => {
+  const launches: Array<{ mode: ViceMode; roms: readonly string[] }> = [];
+  const vices = [await launchFake("headless")];
+  const launch: ViceLauncher = async (mode, _log, roms) => {
+    launches.push({ mode, roms });
+    const started = await launchFake(mode);
+    vices.push(started);
+    return started.process as ViceProcess;
+  };
+  const session = await ViceSession.start(vices[0]!.process, "pal", () => {}, { launch });
+
+  assert.deepEqual(await session.handle("romSet", { kind: "kernal" }, [Buffer.alloc(8192, 0xea)]), { state: "running" });
+  assert.equal(launches.length, 1);
+  assert.equal(launches[0]!.mode, "headless");
+  assert.equal(launches[0]!.roms.length, 2);
+  assert.equal(launches[0]!.roms[0], "-kernal");
+  const first = launches[0]!.roms[1]!;
+  assert.equal(vices.length, 2, "the new VICE came and the old one went");
+
+  await session.handle("romSet", { kind: "dos1541" }, [Buffer.alloc(16384, 0xea)]);
+  assert.deepEqual(launches[1]!.roms.filter((value) => value.startsWith("-")), ["-kernal", "-dos1541"]);
+  assert.equal(launches[1]!.roms[1], first, "the ROM that was given before stays");
+
+  await session.handle("window", { action: "open" }).catch(() => {});
+  assert.ok(launches.length >= 3 && launches[2]!.roms.includes("-kernal"), "a window VICE starts with the ROMs of the session");
+  await session.close();
+});
+
+test("a ROM is refused when it is empty, too large, or when the window is open", async () => {
+  const { session } = await startWindowSession();
+  await assert.rejects(session.handle("romSet", { kind: "kernal" }, [Buffer.alloc(0)]), failsWith("invalid-input"));
+  await assert.rejects(session.handle("romSet", { kind: "kernal" }, [Buffer.alloc(1024 * 1024 + 1)]), failsWith("invalid-input"));
+  await session.handle("window", { action: "open" });
+  await assert.rejects(session.handle("romSet", { kind: "kernal" }, [Buffer.alloc(8192)]), failsWith("operation-failed", /window/));
+  await session.close();
+});
+
+test("a session without a launcher cannot take a ROM", async () => {
+  const { process } = await launchFake("headless");
+  const session = await ViceSession.start(process, "pal", () => {}, {});
+  await assert.rejects(session.handle("romSet", { kind: "kernal" }, [Buffer.alloc(8192)]), failsWith("operation-failed"));
+  await session.close();
+});

@@ -190,6 +190,8 @@ export interface LaunchOptions {
   env?: NodeJS.ProcessEnv;
   readyTimeoutMs?: number;
   log?: (line: string) => void;
+  /** VICE options for the ROMs of one session. They come after the ones of C64RT_ROM_DIR and win. */
+  roms?: readonly string[];
 }
 
 /** A running, ready VICE with its binary monitor connected. */
@@ -315,7 +317,7 @@ async function launchOnce(options: LaunchOptions): Promise<ViceProcess> {
   // Owned by the supervisor: its exit guard and the watchdog remove it if this process dies.
   const releaseScratch = options.supervisor.ownPath(scratch);
   const mode = options.mode ?? "headless";
-  const argv = viceArguments({ binary, port, textPort, configFile: join(scratch, "vicerc"), logFile: join(scratch, "vice.log"), videoStandard: options.videoStandard, mode, extra: romArguments(env.C64RT_ROM_DIR) });
+  const argv = viceArguments({ binary, port, textPort, configFile: join(scratch, "vicerc"), logFile: join(scratch, "vice.log"), videoStandard: options.videoStandard, mode, extra: [...romArguments(env.C64RT_ROM_DIR), ...(options.roms ?? [])] });
   const child = options.supervisor.spawn(argv, {
     cwd: scratch,
     // Keep VICE's config, cache and state away from the user's own VICE setup, and

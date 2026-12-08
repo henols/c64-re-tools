@@ -32,6 +32,7 @@ export type ViceSessionApi = Pick<
   | "programLoad"
   | "autostart"
   | "diskAttach"
+  | "romSet"
   | "keyboard"
   | "joystick"
   | "press"

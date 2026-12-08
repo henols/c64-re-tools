@@ -20,7 +20,7 @@ import { startMcp, waitFor } from "../../kit.ts";
 const TOOLS = [
   "c64_autostart", "c64_backtrace", "c64_breakpoint", "c64_cia", "c64_cpu_history", "c64_disassemble", "c64_disk_attach", "c64_execution",
   "c64_joystick", "c64_keyboard", "c64_memmap", "c64_memory_compare", "c64_memory_read", "c64_memory_search", "c64_memory_write", "c64_observe",
-  "c64_press", "c64_profile", "c64_program_load", "c64_registers", "c64_reset", "c64_run_until", "c64_screen", "c64_sid", "c64_snapshot",
+  "c64_press", "c64_profile", "c64_program_load", "c64_registers", "c64_reset", "c64_rom", "c64_run_until", "c64_screen", "c64_sid", "c64_snapshot",
   "c64_sprite", "c64_timing", "c64_trace", "c64_vicii", "c64_warp", "c64_watchpoint", "c64_window",
 ];
 

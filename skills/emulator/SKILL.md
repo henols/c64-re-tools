@@ -41,6 +41,7 @@ A tool takes addresses, not names. The server instructions give the address form
 | Several of these from one moment | `c64_observe` |
 | Keyboard, joystick | `c64_keyboard`, `c64_press`, `c64_joystick` |
 | Program and disk media | `c64_autostart`, `c64_program_load`, `c64_disk_attach` |
+| A custom KERNAL or drive ROM for this session (call it first) | `c64_rom` |
 | Machine state to go back to, also in a later session | `c64_snapshot` |
 
 Read the description of a tool before you use it for the first time. It gives the limits of the tool and the facts of the machine that change the result.
