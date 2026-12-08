@@ -355,6 +355,7 @@ function createSchema(db: DatabaseSync): void {
         name                TEXT NOT NULL CHECK (length(name) > 0),
         operation           TEXT NOT NULL CHECK (length(operation) > 0),
         inputs              TEXT NOT NULL,
+        inputSha256s       TEXT CHECK (inputSha256s IS NULL OR length(inputSha256s) > 0),
         ranges              TEXT NOT NULL,
         outcome             TEXT NOT NULL CHECK (outcome IN (${list(COMPARISON_OUTCOMES)})),
         file                TEXT CHECK (file IS NULL OR length(file) > 0),
@@ -498,7 +499,7 @@ function createSchema(db: DatabaseSync): void {
 }
 
 /** The version of the index this build makes. An index with another version is emptied and made again. */
-export const INDEX_VERSION = 17;
+export const INDEX_VERSION = 18;
 
 function indexVersion(db: DatabaseSync): number | undefined {
   const hasMeta = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'").get();

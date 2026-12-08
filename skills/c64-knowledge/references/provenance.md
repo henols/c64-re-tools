@@ -28,7 +28,8 @@ Use these commands to record where a file came from and what a result proves. Re
 ## Audit
 
 - `audit` checks each claim against the recorded evidence and fails when a check fails.
-- It checks: the names of the support, the SHA-256 of each artifact file and each result file, the outcome of each comparison, and the ranges that the scope of the claim names. It checks that an authentication claim has an authenticated artifact, and that a byte-identity claim has a passing comparison.
+- It checks: the names of the support, the SHA-256 of each artifact file and each result file, the SHA-256 of each input that a comparison used, the outcome of each comparison, and the ranges that the scope of the claim names. It checks that an authentication claim has an authenticated artifact, and that a byte-identity claim has a passing comparison.
 - Its findings are `unknown-evidence-id`, `artifact-file-missing`, `artifact-hash-mismatch`, `stale-comparison`, `range-not-covered`, `inconclusive-or-failed-support`, `authenticity-unsupported` and `class-upgrade`. The finding `class-upgrade` means that a claim has a stronger class than its support gives: observed needs a passing comparison that is not stale.
+- A comparison records the SHA-256 of each of its inputs. A comparison that an earlier toolkit version recorded has no input hashes: `audit` reports it, and each claim that it supports, as `stale-comparison`. `audit` does not add the hashes to old evidence. To clear the finding, run the comparison again with `compare --record <name>`.
 - It does not decide if a historical conclusion is true. A person or an agent reviews that.
 - Two cracked releases that share bytes show a shared lineage. They do not show anything about a commercial original that nobody examined.

@@ -139,6 +139,8 @@ export interface ComparisonRow {
   name: string;
   operation: string;
   inputs: string[];
+  /** The SHA-256 of each input when the comparison ran, in the order of inputs. A comparison of an earlier toolkit version has none. */
+  inputSha256s?: string[];
   ranges: string[];
   outcome: ComparisonOutcome;
   file?: string;
@@ -361,6 +363,7 @@ function toComparison(row: Raw): ComparisonRow {
     name: row.name as string,
     operation: row.operation as string,
     inputs: items(row.inputs as string),
+    ...(row.inputSha256s === null ? {} : { inputSha256s: items(row.inputSha256s as string) }),
     ranges: items(row.ranges as string),
     outcome: row.outcome as ComparisonOutcome,
     ...optional(row, "file", "sha256", "comment"),
