@@ -4,7 +4,7 @@ import { createServer, type Server, type Socket } from "node:net";
 import { encodeFrame, FrameTooLarge, MessageReader } from "../protocol/framing.ts";
 import { describeError, describeErrorStack, isRefusal } from "../errors.ts";
 import { PACKAGE } from "../package.ts";
-import { checkHello, checkToken, isOneOf, HEARTBEAT_TIMEOUT_MS, parseClientMessage, ProtocolError, type HostMessage, type ReceivedRequest, type VideoStandard, type WireError, WireFailure } from "../protocol/messages.ts";
+import { checkHello, isOneOf, HEARTBEAT_TIMEOUT_MS, parseClientMessage, ProtocolError, type HostMessage, type ReceivedRequest, type VideoStandard, type WireError, WireFailure } from "../protocol/messages.ts";
 import { TOOL_OPERATIONS, validateToolParams, type ToolOperation, type ToolOperations } from "../protocol/tools.ts";
 import { attachmentCount, VICE_OPERATIONS, validateViceParams, type ViceOperation, type ViceOperations } from "../protocol/vice.ts";
 import { elapsedMs, summarize, trace } from "../trace.ts";
@@ -49,8 +49,6 @@ export interface HostServerOptions {
   /** How long a ready connection may send nothing (no request, no ping) before it is closed with its session. */
   heartbeatTimeoutMs?: number;
   log?: (line: string) => void;
-  /** When set and not empty, a client must give this token in its hello. */
-  token?: string;
   /** The VICE of the host, sent in ready so that a client can check it without a session. */
   vice?: { version: string; revision?: number };
   /** The most sessions that run at once; a client that asks for one more is refused. Not set or 0: no limit. */
@@ -220,8 +218,7 @@ class Connection {
     if (this.#state === "handshake") {
       if (message.type !== "hello") throw new ProtocolError("first message is not hello");
       clearTimeout(this.#handshakeTimer);
-      // The token comes first: a client without it learns nothing about the host, not even its release.
-      const mismatch = checkToken(message, this.#options.token) ?? checkHello(message, this.#release);
+      const mismatch = checkHello(message, this.#release);
       if (mismatch !== undefined) {
         this.#log(`refusing a client: ${mismatch.message}`);
         trace().event("connection.refused", { connection: this.#id, role: message.role, ...mismatch });

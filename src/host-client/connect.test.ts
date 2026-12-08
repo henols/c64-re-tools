@@ -235,7 +235,7 @@ test("a host that stays silent fails the handshake when the ready time ends, and
   await assert.rejects(opening, failsWith("machine-unavailable"));
 });
 
-test("the client sends C64RT_HOST_TOKEN in hello, and only when it is set", async () => {
+test("the client sends no token in hello", async () => {
   const seen: unknown[] = [];
   const server = createServer((socket: Socket) => {
     const decoder = new FrameDecoder();
@@ -251,8 +251,6 @@ test("the client sends C64RT_HOST_TOKEN in hello, and only when it is set", asyn
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const C64RT_HOST = `127.0.0.1:${(server.address() as { port: number }).port}`;
-  await (await HostConnection.open({ role: "tool", env: { C64RT_HOST, C64RT_HOST_TOKEN: "tok" } })).close();
   await (await HostConnection.open({ role: "tool", env: { C64RT_HOST } })).close();
-  assert.equal((seen[0] as { token?: string }).token, "tok");
-  assert.equal("token" in (seen[1] as object), false);
+  assert.equal("token" in (seen[0] as object), false);
 });

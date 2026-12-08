@@ -590,61 +590,12 @@ test("with C64RT_TRACE every connection and request leaves a trace line with the
   }
 });
 
-test("a host with a token refuses a client with no token or a wrong token, and starts no emulator", async () => {
-  const log: StubLog = { started: [], closed: 0 };
-  const server = await startHostServer({ port: 0, createViceSession: stubFactory(log), token: "secret-token" });
-  servers.push(server);
-  for (const sent of [hello, { ...hello, token: "wrong" }, { ...hello, token: "" }]) {
-    const client = await RawClient.open(server);
-    client.send(sent);
-    const reply = (await client.next()) as { type: string; error: { code: string; message: string } };
-    assert.equal(reply.type, "error");
-    assert.equal(reply.error.code, "installation-incomplete");
-    assert.match(reply.error.message, /refused the token/);
-    assert.ok(!reply.error.message.includes("secret-token") && !reply.error.message.includes("wrong"));
-    await client.closed;
-  }
-  assert.equal(log.started.length, 0);
-});
-
-test("a host with a token accepts the token and tells its VICE in ready", async () => {
-  const server = await startHostServer({ port: 0, createViceSession: stubFactory({ started: [], closed: 0 }), token: "secret-token", vice: { version: "3.10", revision: 46000 } });
-  servers.push(server);
-  const client = await RawClient.open(server);
-  client.send({ ...hello, role: "tool", token: "secret-token" });
-  assert.deepEqual(await client.next(), { type: "ready", release: PACKAGE.version, vice: { version: "3.10", revision: 46000 } });
-  client.end();
-});
-
-test("the token is checked before the protocol", async () => {
-  const server = await startHostServer({ port: 0, createViceSession: stubFactory({ started: [], closed: 0 }), token: "secret-token" });
-  servers.push(server);
-  const client = await RawClient.open(server);
-  client.send({ ...hello, version: HOST_PROTOCOL_VERSION + 1, token: "wrong" });
-  const reply = (await client.next()) as { error: { message: string } };
-  assert.match(reply.error.message, /refused the token/);
-  await client.closed;
-});
-
-test("a wrong token with an old release does not show the release of the host", async () => {
-  const log: StubLog = { started: [], closed: 0 };
-  const server = await startHostServer({ port: 0, createViceSession: stubFactory(log), release: "2.1.5", token: "secret-token" });
-  servers.push(server);
-  const client = await RawClient.open(server);
-  client.send({ ...hello, release: "2.1.4", token: "wrong" });
-  const reply = (await client.next()) as { error: { message: string } };
-  assert.match(reply.error.message, /refused the token/);
-  assert.doesNotMatch(reply.error.message, /2\.1\.5|older release/);
-  await client.closed;
-  assert.equal(log.started.length, 0);
-});
-
-test("a host with an empty token accepts every client", async () => {
-  const server = await startHostServer({ port: 0, createViceSession: stubFactory({ started: [], closed: 0 }), token: "" });
+test("a host accepts a client with no token and tells its VICE in ready", async () => {
+  const server = await startHostServer({ port: 0, createViceSession: stubFactory({ started: [], closed: 0 }), vice: { version: "3.10", revision: 46000 } });
   servers.push(server);
   const client = await RawClient.open(server);
   client.send({ ...hello, role: "tool" });
-  assert.equal(((await client.next()) as { type: string }).type, "ready");
+  assert.deepEqual(await client.next(), { type: "ready", release: PACKAGE.version, vice: { version: "3.10", revision: 46000 } });
   client.end();
 });
 

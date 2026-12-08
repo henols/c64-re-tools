@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { isRefusal } from "../errors.ts";
-import { TOKEN_REFUSED } from "../protocol/messages.ts";
 import { ViceSessionClient } from "../host-client/vice-session.ts";
 
 export interface SmokeStep {
@@ -16,8 +15,6 @@ export interface SmokeStep {
 
 export interface SmokeOptions {
   env?: NodeJS.ProcessEnv;
-  /** Check that a client without the token is refused, instead of the session steps. */
-  expectRefused?: boolean;
 }
 
 const PNG_SIGNATURE = "89504e470d0a1a0a";
@@ -26,27 +23,12 @@ const PROGRAM = [0xde, 0xad, 0xbe, 0xef];
 
 const text = (error: unknown) => (isRefusal(error) || error instanceof Error ? error.message : String(error));
 
-/** A client with no token must be refused with the token message, and the host must start no emulator for it. */
-async function checkRefused(env: NodeJS.ProcessEnv): Promise<SmokeStep[]> {
-  const withoutToken = { ...env };
-  delete withoutToken.C64RT_HOST_TOKEN;
-  try {
-    const client = await ViceSessionClient.open({ videoStandard: "pal", env: withoutToken });
-    await client.close();
-    return [{ step: "refused", ok: false, text: "the host accepted a client with no token" }];
-  } catch (error) {
-    if (text(error) === TOKEN_REFUSED.message) return [{ step: "refused", ok: true, text: "a client with no token was refused" }];
-    return [{ step: "refused", ok: false, text: `the client failed, but not with the token refusal: ${text(error)}` }];
-  }
-}
-
 /**
  * Starts a session, loads a small PRG, reads it back from memory, captures the
  * screen and stops the session. Stops at the first step that fails.
  */
 export async function runSmoke(options: SmokeOptions = {}): Promise<SmokeStep[]> {
   const env = options.env ?? process.env;
-  if (options.expectRefused) return checkRefused(env);
   const steps: SmokeStep[] = [];
   const fail = (step: string, error: unknown) => {
     steps.push({ step, ok: false, text: text(error) });

@@ -1,7 +1,6 @@
 // The message layer of the Host Runtime wire: protocol identity, error codes, the message shapes and
 // their parsers, and the field checks that every validator uses.
 
-import { createHash, timingSafeEqual } from "node:crypto";
 
 import { ERROR_CODES, Refusal, type ErrorCode } from "../errors.ts";
 import type { ToolOperation, ToolOperations } from "./tools.ts";
@@ -43,8 +42,6 @@ export interface Hello {
   /** The package version of the client (see checkRelease). A client of an older protocol version sends none. */
   release?: string;
   role: Role;
-  /** The shared secret of the host, when the host requires one (C64RT_HOST_TOKEN). Nothing logs or traces a hello. */
-  token?: string;
   /** vice-session only; fixed for the session. */
   videoStandard?: VideoStandard;
 }
@@ -156,14 +153,12 @@ export function parseClientMessage(value: unknown): ReceivedClientMessage {
       throw new ProtocolError("hello lacks protocol or version");
     }
     if (value.release !== undefined && typeof value.release !== "string") throw new ProtocolError("hello has a release that is not a string");
-    if (value.token !== undefined && typeof value.token !== "string") throw new ProtocolError("hello has a token that is not a string");
     if (!isOneOf(ROLES, value.role)) throw new ProtocolError("hello has an unknown role");
     if (value.videoStandard !== undefined && !isOneOf(VIDEO_STANDARDS, value.videoStandard)) {
       throw new ProtocolError("hello has an unknown video standard");
     }
     const hello: Hello = { type: "hello", protocol: value.protocol, version: value.version, role: value.role };
     if (value.release !== undefined) hello.release = value.release;
-    if (value.token !== undefined) hello.token = value.token;
     if (value.videoStandard !== undefined) hello.videoStandard = value.videoStandard;
     return hello;
   }
@@ -282,20 +277,6 @@ export function checkHello(hello: Hello, release: string): WireError | undefined
   if (hello.version > HOST_PROTOCOL_VERSION) return { ...OLDER_HOST };
   if (hello.version < HOST_PROTOCOL_VERSION || hello.release === undefined) return { ...OLDER_CLIENT };
   return checkRelease(hello.release, release);
-}
-
-/** The refusal for a missing or wrong token. It names neither token. */
-export const TOKEN_REFUSED: WireError = {
-  code: "installation-incomplete",
-  message: "The host runtime refused the token. Set C64RT_HOST_TOKEN in the MCP server configuration to the token the host runtime runs with.",
-};
-
-/** Checks the token of a hello against the token the host requires. Returns the failure to send, or undefined. Constant time. */
-export function checkToken(hello: Hello, required: string | undefined): WireError | undefined {
-  if (required === undefined || required === "") return undefined;
-  const given = createHash("sha256").update(hello.token ?? "").digest();
-  const wanted = createHash("sha256").update(required).digest();
-  return timingSafeEqual(given, wanted) && hello.token !== undefined ? undefined : { ...TOKEN_REFUSED };
 }
 
 export function invalid(message: string): never {

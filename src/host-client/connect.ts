@@ -159,8 +159,6 @@ export class HostConnection {
     const release = options.release ?? PACKAGE.version;
     const hello: Hello = { type: "hello", protocol: HOST_PROTOCOL_ID, version: HOST_PROTOCOL_VERSION, release, role: options.role };
     if (options.videoStandard !== undefined) hello.videoStandard = options.videoStandard;
-    const token = (options.env ?? process.env).C64RT_HOST_TOKEN;
-    if (token !== undefined && token !== "") hello.token = token;
 
     const stop = () => void connection.close();
     signal?.addEventListener("abort", stop, { once: true });

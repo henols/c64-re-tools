@@ -44,15 +44,11 @@ Options:
                            version, the protocol version and the VICE version
                            with its SVN revision, and exit.
   --healthcheck            Exit 0 if a host accepts a connection on 127.0.0.1
-                           at the port, else 1. It sends no data and needs no
-                           token; for a container health check.
+                           at the port, else 1. It sends no data; for a container
+                           health check.
   --help                   Show this help.
 
 Environment:
-  C64RT_HOST_TOKEN         When set and not empty, a client must give the same
-                           token, or the host refuses it. Change the token by
-                           restarting the host with a new value. When not set,
-                           the host accepts every client.
   C64RT_ROM_DIR            A directory with ROM files that replace the ROMs of
                            VICE: kernal, basic, chargen, dos1540, dos1541,
                            dos1541ii, dos1570, dos1571, dos1581, dos2000,
@@ -181,7 +177,6 @@ async function main(): Promise<number> {
       maxSessions: limits.maxSessions,
       idleTimeoutMs: limits.idleTimeoutMs,
       sessionMaxMs: limits.sessionMaxMs,
-      ...(process.env.C64RT_HOST_TOKEN === undefined || process.env.C64RT_HOST_TOKEN === "" ? {} : { token: process.env.C64RT_HOST_TOKEN }),
       vice: { version: `${vice.major}.${vice.minor}`, ...(vice.revision === undefined ? {} : { revision: vice.revision }) },
       createViceSession: viceSessionFactory({
         supervisor,
