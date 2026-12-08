@@ -1,6 +1,5 @@
 // Against real VICE: the service duties. A client that disconnects leaves no
-// VICE behind, a stop signal stops every VICE, and the smoke command passes
-// with the token and shows that a client with no token is refused.
+// VICE behind, a stop signal stops every VICE, and the smoke command passes.
 // Opt-in with C64RT_LIVE_VICE=/absolute/path/to/x64sc.
 
 import assert from "node:assert/strict";
@@ -17,8 +16,8 @@ import { LIVE_VICE, liveEnv, liveSkip, startHost, stopHosts, viceChildren } from
 after(stopHosts);
 
 test("a client that disconnects leaves no VICE, and a stop signal stops all of them", { skip: liveSkip, timeout: 120_000 }, async () => {
-  const host = await startHost({ ...liveEnv(), C64RT_HOST_TOKEN: "secret" });
-  const env = { ...process.env, C64RT_HOST: host.address, C64RT_HOST_TOKEN: "secret" };
+  const host = await startHost(liveEnv());
+  const env = { ...process.env, C64RT_HOST: host.address };
   const first = await ViceSessionClient.open({ videoStandard: "pal", env });
   const second = await ViceSessionClient.open({ videoStandard: "pal", env });
   assert.equal(viceChildren(host.process.pid!).length, 2);
@@ -30,13 +29,11 @@ test("a client that disconnects leaves no VICE, and a stop signal stops all of t
   assert.equal(viceChildren(host.process.pid!).length, 0);
 });
 
-test("the smoke command passes with the token, and a client with no token is refused", { skip: liveSkip, timeout: 120_000 }, async () => {
-  const host = await startHost({ ...liveEnv(), C64RT_HOST_TOKEN: "secret" });
-  const env = { ...process.env, C64RT_HOST: host.address, C64RT_HOST_TOKEN: "secret" };
+test("the smoke command passes", { skip: liveSkip, timeout: 120_000 }, async () => {
+  const host = await startHost(liveEnv());
+  const env = { ...process.env, C64RT_HOST: host.address };
   const steps = await runSmoke({ env });
   assert.ok(steps.every((step) => step.ok), JSON.stringify(steps));
-  const refused = await runSmoke({ env, expectRefused: true });
-  assert.ok(refused.every((step) => step.ok), JSON.stringify(refused));
 });
 
 test("a ROM that a client gives replaces the KERNAL of its session only", { skip: liveSkip, timeout: 120_000 }, async () => {

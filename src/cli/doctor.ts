@@ -1,12 +1,11 @@
 // `c64-re-tools doctor`: checks the link to the Host Runtime without a VICE session.
 
 import { isRefusal } from "../errors.ts";
-import { TOKEN_REFUSED } from "../protocol/messages.ts";
 import { viceFlaws } from "../native/discover.ts";
 import { HostConnection } from "../host-client/connect.ts";
 
 export interface DoctorLine {
-  step: "reach" | "auth" | "protocol" | "vice";
+  step: "reach" | "protocol" | "vice";
   ok: boolean;
   text: string;
 }
@@ -22,8 +21,8 @@ function skipped(step: DoctorLine["step"]): DoctorLine {
 
 /**
  * Opens a "tool" connection, which starts no VICE session, and reports one
- * line for each step: the host is reachable, it accepts the token, protocol
- * and release fit, and its VICE is new enough. The token is never in a line.
+ * line for each step: the host is reachable, the protocol
+ * and release fit, and its VICE is new enough.
  */
 export async function runDoctor(options: DoctorOptions = {}): Promise<DoctorLine[]> {
   const env = options.env ?? process.env;
@@ -34,18 +33,14 @@ export async function runDoctor(options: DoctorOptions = {}): Promise<DoctorLine
     const message = isRefusal(error) ? error.message : (error as Error).message;
     const code = isRefusal(error) ? error.code : undefined;
     if (code === "machine-unavailable") {
-      return [{ step: "reach", ok: false, text: env.C64RT_HOST ? `${env.C64RT_HOST}: ${message}` : message }, skipped("auth"), skipped("protocol"), skipped("vice")];
+      return [{ step: "reach", ok: false, text: env.C64RT_HOST ? `${env.C64RT_HOST}: ${message}` : message }, skipped("protocol"), skipped("vice")];
     }
     const reach: DoctorLine = { step: "reach", ok: true, text: "the host runtime accepts connections" };
-    if (message === TOKEN_REFUSED.message) {
-      return [reach, { step: "auth", ok: false, text: message }, skipped("protocol"), skipped("vice")];
-    }
-    return [reach, skipped("auth"), { step: "protocol", ok: false, text: message }, skipped("vice")];
+    return [reach, { step: "protocol", ok: false, text: message }, skipped("vice")];
   }
   try {
     const lines: DoctorLine[] = [
       { step: "reach", ok: true, text: "the host runtime accepts connections" },
-      { step: "auth", ok: true, text: (env.C64RT_HOST_TOKEN ?? "") === "" ? "the host runtime accepts the client without a token" : "the host runtime accepts the token" },
       { step: "protocol", ok: true, text: "the protocol and the release fit" },
     ];
     const vice = connection.vice;
