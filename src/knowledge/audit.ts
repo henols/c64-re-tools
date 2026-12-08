@@ -81,12 +81,20 @@ export function auditClaims(db: DatabaseSync | undefined, root: string, space: S
 
   const staleComparisons = new Set<string>();
   for (const comparison of comparisons.values()) {
-    for (const input of comparison.inputs) {
-      if (!artifacts.has(input)) add("unknown-evidence-id", "comparison", comparison.name, `The input ${input} is not an artifact.`);
+    comparison.inputs.forEach((input, index) => {
+      const artifact = artifacts.get(input);
+      if (artifact === undefined) add("unknown-evidence-id", "comparison", comparison.name, `The input ${input} is not an artifact.`);
       else if (staleArtifacts.has(input)) {
         staleComparisons.add(comparison.name);
         add("stale-comparison", "comparison", comparison.name, `The input ${input} is missing or changed.`);
+      } else if (comparison.inputSha256s !== undefined && comparison.inputSha256s[index] !== artifact.sha256) {
+        staleComparisons.add(comparison.name);
+        add("stale-comparison", "comparison", comparison.name, `The input ${input} is not the artifact that the comparison used. Run the comparison again with compare --record ${comparison.name}.`);
       }
+    });
+    if (comparison.inputSha256s === undefined) {
+      staleComparisons.add(comparison.name);
+      add("stale-comparison", "comparison", comparison.name, `The comparison has no input hashes: an earlier toolkit version recorded it. Run it again with compare --record ${comparison.name}.`);
     }
     if (comparison.file !== undefined && comparison.sha256 !== undefined) {
       const now = fileHash(root, comparison.file);

@@ -1599,13 +1599,16 @@ function unartifactStep(db: DatabaseSync, change: Change, request: InSpace & { n
 
 function comparisonStep(db: DatabaseSync, change: Change, request: ComparisonRequest, { origin }: StepContext): Step<ComparisonRow, ComparisonRow> {
   const space = spaceOf(request);
-  for (const input of request.inputs) {
-    if (artifactNamed(db, input, space) === undefined) throw new Refusal("not-found", "There is no artifact " + input + inSpace(space) + ". Record the artifact first (artifact).");
-  }
+  const inputSha256s = request.inputs.map((input) => {
+    const artifact = artifactNamed(db, input, space);
+    if (artifact === undefined) throw new Refusal("not-found", "There is no artifact " + input + inSpace(space) + ". Record the artifact first (artifact).");
+    return artifact.sha256;
+  });
   const existing = comparisonNamed(db, request.name, space);
   const wanted = {
     operation: request.operation.trim(),
     inputs: request.inputs,
+    inputSha256s,
     ranges: request.ranges,
     outcome: request.outcome,
     ...(request.file === undefined ? {} : { file: request.file, sha256: request.sha256 }),

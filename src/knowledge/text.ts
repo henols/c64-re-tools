@@ -205,6 +205,7 @@ export const TABLES: readonly TableSpec[] = [
       field("name", "name", "text"),
       field("operation", "operation", "text"),
       field("inputs", "inputs", "text"),
+      field("inputSha256s", "inputSha256s", "text", true),
       field("ranges", "ranges", "text"),
       field("outcome", "outcome", "text"),
       field("file", "file", "text", true),
