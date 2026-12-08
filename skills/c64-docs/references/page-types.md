@@ -39,7 +39,7 @@ Look for findings of these kinds. They are often the most useful to a reader:
 ```markdown
 # <Program>
 
-<What the program is. The authors and the year. The reference files that this documentation is for, and where they came from. Tell if somebody examined an authenticated original.>
+<What the program is. The authors and the year. The reference files that this documentation is for, and where they came from. Tell which releases somebody examined and if somebody examined an authenticated original.>
 
 <The evidence line.>
 
@@ -101,7 +101,7 @@ A workspace with several projects has one `README.md` at its root. It lists each
 ```markdown
 # C64 games
 
-Reverse-engineered C64 games. Each game has its own folder with its reference files, the rebuilt source and the documentation. A reference file can be a commercial release, a crack or a snapshot. The scope column tells which release each program was examined from. A program is not an authenticated original until its entry page says so.
+Reverse-engineered C64 games. Each game has its own folder with its reference files, the rebuilt source and the documentation. A reference file can be a commercial release, a crack or a snapshot. The Examined column tells which release each program was examined from. A program is not an authenticated original until its entry page says so.
 
 | Game | Examined | |
 |---|---|---|
