@@ -3,7 +3,7 @@ import { createServer, type Server, type Socket } from "node:net";
 import { encodeFrame, FrameTooLarge, MessageReader } from "../protocol/framing.ts";
 import { describeError, describeErrorStack, isRefusal } from "../errors.ts";
 import { PACKAGE } from "../package.ts";
-import { checkHello, isOneOf, HEARTBEAT_TIMEOUT_MS, parseClientMessage, ProtocolError, type HostMessage, type ReceivedRequest, type VideoStandard, type WireError, WireFailure } from "../protocol/messages.ts";
+import { checkHello, checkToken, isOneOf, HEARTBEAT_TIMEOUT_MS, parseClientMessage, ProtocolError, type HostMessage, type ReceivedRequest, type VideoStandard, type WireError, WireFailure } from "../protocol/messages.ts";
 import { TOOL_OPERATIONS, validateToolParams, type ToolOperation, type ToolOperations } from "../protocol/tools.ts";
 import { attachmentCount, VICE_OPERATIONS, validateViceParams, type ViceOperation, type ViceOperations } from "../protocol/vice.ts";
 import { elapsedMs, summarize, trace } from "../trace.ts";
@@ -48,6 +48,10 @@ export interface HostServerOptions {
   /** How long a ready connection may send nothing (no request, no ping) before it is closed with its session. */
   heartbeatTimeoutMs?: number;
   log?: (line: string) => void;
+  /** When set and not empty, a client must give this token in its hello. */
+  token?: string;
+  /** The VICE of the host, sent in ready so that a client can check it without a session. */
+  vice?: { version: string; revision?: number };
   /** The package version that the host compares with the client's and gives in ready; PACKAGE.version when not given. */
   release?: string;
 }
@@ -192,7 +196,7 @@ class Connection {
     if (this.#state === "handshake") {
       if (message.type !== "hello") throw new ProtocolError("first message is not hello");
       clearTimeout(this.#handshakeTimer);
-      const mismatch = checkHello(message, this.#release);
+      const mismatch = checkHello(message, this.#release) ?? checkToken(message, this.#options.token);
       if (mismatch !== undefined) {
         this.#log(`refusing a client: ${mismatch.message}`);
         trace().event("connection.refused", { connection: this.#id, role: message.role, ...mismatch });
@@ -204,7 +208,7 @@ class Connection {
       if (message.role === "tool") {
         this.#isTool = true;
         this.#state = "open";
-        this.#send({ type: "ready", release: this.#release });
+        this.#send(this.#ready());
         this.#log("ready for tool requests");
         trace().event("connection.ready", { connection: this.#id, role: "tool" });
         this.#restartHeartbeat();
@@ -224,6 +228,11 @@ class Connection {
     this.#contain(this.#answer(message, attachments));
   }
 
+  #ready(): HostMessage {
+    const vice = this.#options.vice;
+    return vice === undefined ? { type: "ready", release: this.#release } : { type: "ready", release: this.#release, vice };
+  }
+
   async #startSession(videoStandard: VideoStandard): Promise<void> {
     const started = performance.now();
     this.#starting = this.#createSession(videoStandard);
@@ -232,7 +241,7 @@ class Connection {
     if (session === undefined || this.#state === "closed") return;
     this.#session = session;
     this.#state = "open";
-    this.#send({ type: "ready", release: this.#release });
+    this.#send(this.#ready());
     this.#log(`VICE session ready after ${Math.round(performance.now() - started)} ms`);
     trace().event("connection.ready", { connection: this.#id, role: "vice-session", videoStandard, ms: elapsedMs(started) });
     this.#restartHeartbeat();

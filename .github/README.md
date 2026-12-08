@@ -105,13 +105,62 @@ There is no `latest` tag. Pin the `sha-<short>` tag, or its digest, in your comp
 
 ```
 docker run --rm ghcr.io/henols/vice-host:sha-1a2b3c4 --version
-# {"service":"0.0.0-sha-1a2b3c4","protocol":5,"vice":"3.10","viceRevision":46290}
+# {"service":"0.0.0-sha-1a2b3c4","protocol":6,"vice":"3.10","viceRevision":46290}
 ```
 
 - The image labels `se.henols.vice.service.version`, `se.henols.vice.protocol.version` and `se.henols.vice.revision` hold the same versions. VICE is SVN r45971 or later.
-- The health check opens a TCP connection to the host port and closes it. It sends no data and needs no token. `docker inspect` shows `healthy` when the host listens.
+- The health check opens a TCP connection to the host port and closes it. It sends no data, so it needs no token. `docker inspect` shows `healthy` when the host listens.
 - The container runs as uid 10001. It works with `--read-only --tmpfs /tmp`.
-- The host has no authentication and no session limit. Publish port 6464 on a private network only.
+- The host has no session limit. With no token it accepts every client: publish port 6464 on a private network only. To require a token, see [Remote service](#remote-service).
+
+### Remote service
+
+The MCP server and the Host Runtime can run on different machines with no shared
+file system. Every file (PRG, D64, ROM image) goes over the connection, so each
+file is limited to 16 MiB, and a directory to 4096 files.
+
+Start the service with a token:
+
+```
+docker run --rm -p 6464:6464 -e C64RT_HOST_TOKEN=<token> ghcr.io/henols/vice-host:sha-1a2b3c4
+```
+
+Put the address and the token in the MCP server declaration of the agent:
+
+```json
+{
+  "mcpServers": {
+    "c64-re-tools": {
+      "command": "npx",
+      "args": ["-y", "@henols/c64-re-tools@latest"],
+      "env": {
+        "C64RT_HOST": "vice.example.net:6464",
+        "C64RT_HOST_TOKEN": "<token>"
+      }
+    }
+  }
+}
+```
+
+Check the link without a VICE session. The command exits 0 when every step is `ok`:
+
+```
+C64RT_HOST=vice.example.net:6464 C64RT_HOST_TOKEN=<token> npx -y --package=@henols/c64-re-tools@latest c64-re-tools doctor
+```
+
+It checks that the host is reachable, that it accepts the token, that protocol and
+release fit, and that VICE is r45971 or later.
+
+| Message | Cause and remedy |
+| --- | --- |
+| The host runtime is not running or cannot be reached | The service is down, or the address, the port or a firewall is wrong. |
+| The host runtime refused the token | `C64RT_HOST_TOKEN` is missing or wrong. Set it to the token of the service. |
+| The host runtime is older / the client is older | Update the older side. Protocol 6 is the first with a token. |
+| VICE too old | Use a service image with VICE r45971 or later. |
+
+To rotate the token, restart the service with the new token, and then change
+`C64RT_HOST_TOKEN` in the MCP declaration. The service reads the token only at start.
+The token travels in clear text over TCP: use a private network or a TLS tunnel.
 
 ## Use it
 
@@ -148,6 +197,7 @@ Set the host variables where the Host Runtime starts, and the others in
 | --- | --- |
 | `C64RT_VICE`, `C64RT_C1541`, `C64RT_PETCAT` | Full path of the VICE tool, when it is not on `PATH` (host). |
 | `C64RT_HOST` | `host:port` of the Host Runtime, when it is not on 127.0.0.1, `host.docker.internal` or `host.containers.internal` at port 6464. |
+| `C64RT_HOST_TOKEN` | Host: the token that every client must send. MCP server and `doctor`: the token to send. Never logged. See [Remote service](#remote-service). |
 | `C64RT_VIDEO` | `pal` (default) or `ntsc`. |
 | `C64RT_TRACE` | A directory for the trace of the MCP server and the skill scripts. See [Trace](#trace). |
 

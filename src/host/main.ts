@@ -45,6 +45,12 @@ Options:
   --healthcheck            Exit 0 if a host accepts a connection on 127.0.0.1
                            at the port, else 1. It sends no data and needs no
                            token; for a container health check.
+
+Environment:
+  C64RT_HOST_TOKEN         When set and not empty, a client must give the same
+                           token, or the host refuses it. Change the token by
+                           restarting the host with a new value. When not set,
+                           the host accepts every client.
   --help                   Show this help.
 
 The host always logs its start and stop, connections, failures, and each call
@@ -150,6 +156,8 @@ async function main(): Promise<number> {
       host: "0.0.0.0",
       port,
       log,
+      ...(process.env.C64RT_HOST_TOKEN === undefined || process.env.C64RT_HOST_TOKEN === "" ? {} : { token: process.env.C64RT_HOST_TOKEN }),
+      vice: { version: `${vice.major}.${vice.minor}`, ...(vice.revision === undefined ? {} : { revision: vice.revision }) },
       createViceSession: viceSessionFactory({
         supervisor,
         log,

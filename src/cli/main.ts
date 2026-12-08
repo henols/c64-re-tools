@@ -8,6 +8,7 @@ import { parseArgs } from "node:util";
 import { oldNodeRefusal, PACKAGE } from "../package.ts";
 import { localToolContext } from "../native/local.ts";
 import { isRefusal } from "../errors.ts";
+import { formatDoctor, runDoctor } from "./doctor.ts";
 import { startTrace } from "../trace.ts";
 import { runApSdk } from "./ap-sdk.ts";
 import { installedItems, parseTargets, removeDroppedItems, tidyAfterUninstall, type Scope, undoWindsurfProjectMcp, windsurfBefore, withoutWindsurfMcp } from "./cleanup.ts";
@@ -18,6 +19,7 @@ Usage:
   c64-re-tools install   [--target <harnesses>] [--global]   install the skills and the VICE MCP
   c64-re-tools update    [--target <harnesses>] [--global]   install this version over an earlier one
   c64-re-tools uninstall [--target <harnesses>] [--global]   remove them
+  c64-re-tools doctor                                         check the link to the Host Runtime
   c64-re-tools --help
 
 Harnesses: claude, codex, pi, opencode, gemini, copilot, cursor, windsurf
@@ -31,7 +33,11 @@ project folder below the root uses that install; a project is a folder with
 through npx. The Host Runtime runs on the machine with VICE: start it there
 with npx -y --package=${PACKAGE.name}@${PACKAGE.tag} c64-re-tools-host.
 It runs VICE and the tools that come with it (c1541, petcat). The skill
-scripts run ACME, DXA, Exomizer and c64run in the dev container.`;
+scripts run ACME, DXA, Exomizer and c64run in the dev container.
+
+doctor reads C64RT_HOST (host:port) and C64RT_HOST_TOKEN like the MCP server.
+It checks the connection, the token, the protocol and the VICE of the Host
+Runtime without a VICE session. It exits 0 when every step is ok, else 1.`;
 
 
 /** Runs the AP SDK CLI. Writes its error output to stderr and returns its exit status and its report. */
@@ -85,6 +91,11 @@ async function main(argv: string[]): Promise<number> {
       process.stdout.write(output);
       if (code === 0) tidyAfterUninstall(items, scope);
       return code;
+    }
+    case "doctor": {
+      const lines = await runDoctor();
+      console.log(formatDoctor(lines));
+      return lines.every((line) => line.ok) ? 0 : 1;
     }
     default:
       console.error(`Unknown command ${command}.\n\n${HELP}`);
