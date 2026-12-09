@@ -289,3 +289,11 @@ export function onlyFields(value: Fields, allowed: readonly string[], where?: st
     if (!allowed.includes(key)) invalid(where === undefined ? `unknown field: ${key}` : `unknown field in ${where}: ${key}`);
   }
 }
+
+/** The first SVN revision of VICE with the fix for bug #2202 (joystick, tape and keyboard input). */
+export const MIN_VICE_REVISION = 45971;
+
+/** True for a build with a known SVN revision before the fix. A release or a build with no revision is not refused. */
+export function viceRevisionTooOld(version: { revision?: number }): boolean {
+  return version.revision !== undefined && version.revision < MIN_VICE_REVISION;
+}

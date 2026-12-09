@@ -108,7 +108,7 @@ docker run --rm ghcr.io/henols/vice-host:sha-1a2b3c4 --version
 # {"service":"0.0.0-sha-1a2b3c4","protocol":6,"vice":"3.10","viceRevision":46290}
 ```
 
-- The image labels `se.henols.vice.service.version`, `se.henols.vice.protocol.version` and `se.henols.vice.revision` hold the same versions. VICE is SVN r45971 or later.
+- The image labels `se.henols.vice.service.version`, `se.henols.vice.protocol.version` and `se.henols.vice.revision` hold the same versions. VICE is SVN r45971 or later. A client refuses a host whose VICE has a known SVN revision before r45971 (VICE bug #2202); a release build with no revision is accepted. Set `C64RT_ALLOW_OLD_VICE=1` on the client to connect anyway.
 - The health check opens a TCP connection to the host port and closes it. It sends no data. `docker inspect` shows `healthy` when the host listens.
 - The container runs as uid 10001. It works with `--read-only --tmpfs /tmp`.
 - The host accepts every client and has no authentication: publish port 6464 on a private network only. For the remote setup, see [Remote service](#remote-service). For ROMs, limits, logs and tests, see [Operating the service](#operating-the-service).
@@ -231,6 +231,7 @@ Set the host variables where the Host Runtime starts, and the others in
 | --- | --- |
 | `C64RT_VICE`, `C64RT_C1541`, `C64RT_PETCAT` | Full path of the VICE tool, when it is not on `PATH` (host). |
 | `C64RT_HOST` | `host:port` of the Host Runtime, when it is not on 127.0.0.1, `host.docker.internal` or `host.containers.internal` at port 6464. |
+| `C64RT_ALLOW_OLD_VICE` | Client: set to `1` to connect to a host whose VICE is older than SVN r45971. |
 | `C64RT_ROM_DIR`, `C64RT_MAX_SESSIONS`, `C64RT_IDLE_TIMEOUT_S`, `C64RT_SESSION_MAX_S` | Host: a ROM directory and the session limits. See [Operating the service](#operating-the-service). |
 | `C64RT_VIDEO` | `pal` (default) or `ntsc`. |
 | `C64RT_TRACE` | A directory for the trace of the MCP server and the skill scripts. See [Trace](#trace). |

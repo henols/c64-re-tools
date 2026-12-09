@@ -5,7 +5,7 @@ import { connect as connectTcp, type Socket } from "node:net";
 import { describeError } from "../errors.ts";
 import { encodeFrame, MessageReader } from "../protocol/framing.ts";
 import { elapsedMs, trace } from "../trace.ts";
-import { DEFAULT_HOST_PORT, HEARTBEAT_INTERVAL_MS, HEARTBEAT_TIMEOUT_MS, HOST_PROTOCOL_ID, HOST_PROTOCOL_VERSION, checkRelease, parseHostMessage, ProtocolError, WireFailure, withStopAndAsk, type Hello, type HostMessage, type Ping, type Request, type Role, type VideoStandard } from "../protocol/messages.ts";
+import { DEFAULT_HOST_PORT, HEARTBEAT_INTERVAL_MS, HEARTBEAT_TIMEOUT_MS, HOST_PROTOCOL_ID, HOST_PROTOCOL_VERSION, MIN_VICE_REVISION, viceRevisionTooOld, checkRelease, parseHostMessage, ProtocolError, WireFailure, withStopAndAsk, type Hello, type HostMessage, type Ping, type Request, type Role, type VideoStandard } from "../protocol/messages.ts";
 import { PACKAGE } from "../package.ts";
 
 export interface Endpoint {
@@ -187,6 +187,14 @@ export class HostConnection {
       trace().event("host.handshake-failed", { role: options.role, ms: elapsedMs(started), ...mismatch });
       await connection.close();
       throw new WireFailure(mismatch.code, mismatch.message);
+    }
+    if (!(answer instanceof Error) && answer.type === "ready" && answer.vice !== undefined && viceRevisionTooOld(answer.vice) && (options.env ?? process.env).C64RT_ALLOW_OLD_VICE !== "1") {
+      trace().event("host.handshake-failed", { role: options.role, ms: elapsedMs(started), vice: answer.vice });
+      await connection.close();
+      throw new WireFailure(
+        "installation-incomplete",
+        `The VICE of the host runtime is SVN r${answer.vice.revision}, older than r${MIN_VICE_REVISION}. It has a known bug in joystick, tape and keyboard input (VICE bug #2202). Use a VICE release newer than 3.10 or a nightly build of r${MIN_VICE_REVISION} or later. To connect anyway, set C64RT_ALLOW_OLD_VICE=1.`,
+      );
     }
     if (!(answer instanceof Error) && answer.type === "ready") {
       trace().event("host.ready", { role: options.role, ms: elapsedMs(started) });
