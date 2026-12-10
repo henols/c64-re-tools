@@ -5,7 +5,9 @@ name: VICE image
 #   push to main   sha-<short>, one immutable tag per commit
 #   release tag    vX.Y.Z or vX.Y.Z-rc.N, after the CI run of that commit on main passed
 #   pull request   builds and smoke-tests the image; pushes nothing
-# latest follows the newest stable vX.Y.Z release tag only; rc and sha tags never move it.
+# latest follows the newest stable vX.Y.Z release tag only; rc follows the newest
+# prerelease vX.Y.Z-rc.N tag only. A stable tag never moves rc, a prerelease never moves
+# latest, and sha tags move neither.
 # Release and sha tags stay immutable. A tag that GITHUB_TOKEN creates does not start a
 # workflow, so CI dispatches this workflow at a stable tag it creates.
 # VICE_REVISION is the SVN revision of VICE (r45971 or later).
@@ -162,12 +164,19 @@ jobs:
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             tag="$GITHUB_REF_NAME"
             tags=(-t "$IMAGE:$tag")
-            # Only a stable vX.Y.Z (no "-" suffix) moves latest.
-            case "$tag" in *-*) ;; *) tags+=(-t "$IMAGE:latest") ;; esac
+            # A prerelease vX.Y.Z-rc.N ("-" suffix) moves rc; a stable vX.Y.Z moves latest.
+            case "$tag" in
+              *-*) tags+=(-t "$IMAGE:rc") ;;
+              *) tags+=(-t "$IMAGE:latest") ;;
+            esac
           else
             tag="sha-${GITHUB_SHA::7}"
             tags=(-t "$IMAGE:$tag")
           fi
           docker buildx imagetools create "${tags[@]}" $(printf "$IMAGE@sha256:%s " *)
           docker buildx imagetools inspect "$IMAGE:$tag"
-          case "$tag" in v*-*|sha-*) ;; *) docker buildx imagetools inspect "$IMAGE:latest" ;; esac
+          case "$tag" in
+            sha-*) ;;
+            v*-*) docker buildx imagetools inspect "$IMAGE:rc" ;;
+            *) docker buildx imagetools inspect "$IMAGE:latest" ;;
+          esac
