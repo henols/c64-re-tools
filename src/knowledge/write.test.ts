@@ -942,10 +942,10 @@ test("every column of artifacts, comparisons and claims round-trips through the 
   assert.deepEqual(strip(artifact.current), artifactRow);
   assert.deepEqual(strip(artifactNamed(db, "ART")!), artifactRow);
 
-  const comparisonRow = { space: "c64", name: "CMP", operation: "compare", inputs: ["ORIG", "ART"], ranges: ["$0800-$0fff", "$1000-$10ff"], outcome: "PASS", file: "cmp.txt", sha256: other, comment: "diff", origin: "llm" } as const;
+  const comparisonRow = { space: "c64", name: "CMP", operation: "compare", inputs: ["ORIG", "ART"], inputSha256s: [other, sha], ranges: ["$0800-$0fff", "$1000-$10ff"], outcome: "PASS", file: "cmp.txt", sha256: other, comment: "diff", origin: "llm" } as const;
   const comparison = setComparison(db, llm, { name: "CMP", operation: "compare", inputs: ["ORIG", "ART"], ranges: ["$0800-$0fff", "$1000-$10ff"], outcome: "PASS", file: "cmp.txt", sha256: other, comment: "diff" });
-  assert.deepEqual(strip(comparison.current), { ...comparisonRow, inputs: [...comparisonRow.inputs], ranges: [...comparisonRow.ranges] });
-  assert.deepEqual(strip(comparisonNamed(db, "CMP")!), { ...comparisonRow, inputs: [...comparisonRow.inputs], ranges: [...comparisonRow.ranges] });
+  assert.deepEqual(strip(comparison.current), { ...comparisonRow, inputs: [...comparisonRow.inputs], inputSha256s: [...comparisonRow.inputSha256s], ranges: [...comparisonRow.ranges] });
+  assert.deepEqual(strip(comparisonNamed(db, "CMP")!), { ...comparisonRow, inputs: [...comparisonRow.inputs], inputSha256s: [...comparisonRow.inputSha256s], ranges: [...comparisonRow.ranges] });
 
   const claimRow = { space: "c64", name: "CLM", statement: "s", scope: "all", classification: "derived", asserts: "byte-identity", support: ["CMP", "ART"], limitations: "one range", origin: "llm" } as const;
   const claim = setClaim(db, llm, { name: "CLM", statement: "s", scope: "all", classification: "derived", asserts: "byte-identity", support: ["CMP", "ART"], limitations: "one range" });
