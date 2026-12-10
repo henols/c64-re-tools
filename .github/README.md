@@ -100,8 +100,9 @@ CI publishes the Host Runtime with a headless VICE as a container image:
 | --- | --- |
 | `sha-<short>` | One commit of main. It never changes. |
 | `vX.Y.Z`, `vX.Y.Z-rc.N` | A release. It never changes. |
+| `latest` | The newest stable `vX.Y.Z` release. It moves; a release candidate or a commit of main never moves it. |
 
-There is no `latest` tag. Pin the `sha-<short>` tag, or its digest, in your compose file.
+Pin a `sha-<short>` or `vX.Y.Z` tag, or its digest, in your compose file. `latest` changes with each stable release.
 
 ```
 docker run --rm ghcr.io/henols/vice-host:sha-1a2b3c4 --version
