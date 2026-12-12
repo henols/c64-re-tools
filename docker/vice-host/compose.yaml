@@ -1,0 +1,29 @@
+# The Host Runtime (headless VICE) as a service that the whole LAN can reach.
+#
+#   VICE_HOST_TAG=sha-1a2b3c4 docker compose -f docker/vice-host/compose.yaml up -d
+#
+# VICE_HOST_TAG is required: sha-<short> or vX.Y.Z. There is no latest tag.
+# VICE_HOST_BIND is the address to publish on. The default 0.0.0.0 is every
+# interface; set one LAN address to restrict it.
+#
+# The host has NO authentication. Use a private network only. Never publish it
+# to the internet.
+services:
+  vice-host:
+    image: ghcr.io/henols/vice-host:${VICE_HOST_TAG:?set VICE_HOST_TAG to sha-<short> or vX.Y.Z}
+    ports:
+      - "${VICE_HOST_BIND:-0.0.0.0}:6464:6464"
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 20s
+    read_only: true
+    tmpfs:
+      - /tmp
+    # Default 4 sessions: 1 core each; 4 x 128 MiB + 256 MiB.
+    cpus: 4
+    mem_limit: 768m
+    # Other ROMs (see "Operating the service" in .github/README.md):
+    # environment:
+    #   C64RT_ROM_DIR: /roms
+    # volumes:
+    #   - /srv/c64roms:/roms:ro
