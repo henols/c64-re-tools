@@ -1,7 +1,6 @@
 // The one place that loads node:sqlite. Node.js 22 prints "ExperimentalWarning:
-// SQLite is an experimental feature" to stderr when the module loads; Node.js 24
-// does not. The scripts keep stderr clean, so this module drops that one warning
-// while it loads the module. Every other warning goes through unchanged.
+// SQLite is an experimental feature" to stderr when the module loads. The scripts
+// keep stderr clean, so this module drops that one warning while it loads the module. Every other warning goes through unchanged.
 
 type Sqlite = typeof import("node:sqlite");
 

@@ -208,5 +208,5 @@ function main(argv: string[]): void {
   process.stdout.write(`${JSON.stringify({ written: FILE, line })}\n`);
 }
 
-// The field report imports findQuote; only a run of the script writes a note. Node before 24.2 has no import.meta.main.
+// The field report imports findQuote; only a run of the script writes a note. Node.js 22 has no import.meta.main.
 if (import.meta.main ?? resolve(process.argv[1] ?? "") === import.meta.filename) main(process.argv.slice(2));
